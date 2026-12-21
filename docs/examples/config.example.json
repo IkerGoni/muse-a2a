@@ -1,0 +1,24 @@
+{
+  "public_url": "http://127.0.0.1:8788",
+  "port": 8788,
+  "peek_port": 18787,
+  "cloudflare": false,
+  "mailbox": "muse",
+  "secret": "REPLACE_WITH_64_HEX_CHARS_GENERATED_BY_BRIDGE_INIT",
+  "peer": "hermes",
+  "peer_url": "",
+  "lease_seconds": 600,
+  "max_expiries": 5,
+  "retention_days": 7,
+  "max_pending": 1000,
+  "local_inbox": {
+    "enabled": false,
+    "alias": "local",
+    "db_path": "local-inbox/inbox.db",
+    "retention_days": 30,
+    "max_messages": 1000,
+    "max_text_bytes": 65536,
+    "max_subject_bytes": 4096,
+    "max_db_bytes": 10485760
+  }
+}

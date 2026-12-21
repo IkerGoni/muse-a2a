@@ -1,0 +1,14 @@
+[Unit]
+Description=Muse A2A 0.2.0rc1 mailbox
+After=network.target
+
+[Service]
+WorkingDirectory=%h/muse-a2a
+ExecStart=%h/muse-a2a/.venv/bin/python -B bridge.py serve
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,15 @@
+*
+!pyproject.toml
+!uv.lock
+!LICENSE
+!bridge.py
+!core.py
+!server.py
+!peer.py
+!local_inbox.py
+!director_inbox.py
+!probe.py
+!hook.py
+!demo.py
+!test_core.py
+!test_http.py

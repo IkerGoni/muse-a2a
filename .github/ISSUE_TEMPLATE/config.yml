@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Reporting (Security Tab Only)
+    url: https://github.com/IkerGoni/muse-a2a/security/policy
+    about: Do not open public issues for security vulnerabilities. Report privately via GitHub Private Vulnerability Reporting on the Security tab (see SECURITY.md).

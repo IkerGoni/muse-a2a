@@ -1,0 +1,31 @@
+services:
+  bridge:
+    build: .
+    user: "10001:10001"
+    init: true
+    restart: unless-stopped
+    environment:
+      MUSE_HOME: /var/lib/muse-a2a
+      MUSE_LISTEN_HOST: 0.0.0.0
+      MUSE_ALLOW_CONTAINER_LISTEN: "1"
+    ports:
+      - "127.0.0.1:${MUSE_HOST_PORT:-}:8788"
+      - "127.0.0.1:${MUSE_HOST_PEEK_PORT:-}:18787"
+    volumes:
+      - muse_state:/var/lib/muse-a2a
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    healthcheck:
+      test: ["CMD", "python", "-B", "bridge.py", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  muse_state:

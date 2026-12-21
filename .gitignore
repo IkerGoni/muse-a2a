@@ -1,0 +1,40 @@
+# Runtime state, databases, and backups
+state/
+local-inbox/
+director-inbox/
+*.db*
+*.sqlite*
+config.json
+
+# Credentials, keys, and local environment files
+*.token
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+credentials.json
+*credentials*.json
+
+# Tunnel configuration and local logs
+cloudflared*
+tunnel*.yml
+tunnel*.yaml
+tunnel*.json
+*.log
+
+# Build and distribution artifacts
+dist/
+*.egg-info/
+
+# Python environments, caches, and OS metadata
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.DS_Store

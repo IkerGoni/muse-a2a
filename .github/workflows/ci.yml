@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          python-version: ${{ matrix.python-version }}
+      - name: Verify lockfile and sync environment
+        run: |
+          uv lock --check
+          uv sync --locked --python ${{ matrix.python-version }}
+      - name: Run unit, integration, and release tests
+        run: uv run --locked python -B -m unittest -v
+      - name: Run dynamic loopback demo
+        run: uv run --locked python -B demo.py --json
+
+  quality:
+    name: Lint, Typecheck, and Coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          python-version: "3.12"
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.12
+      - name: Run ruff
+        run: uv run --locked ruff check .
+      - name: Run mypy
+        run: uv run --locked mypy --strict .
+      - name: Run coverage
+        run: |
+          uv run --locked coverage run -m unittest
+          uv run --locked coverage report
+
+  distribution:
+    name: Reproducible ZIP Verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          python-version: "3.12"
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.12
+      - name: Build ZIP twice and test extracted archive without git
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          uv run --locked python -B scripts/build_release_zip.py --out "$work/a.zip" --checksum --json
+          uv run --locked python -B scripts/build_release_zip.py --out "$work/b.zip" --json
+          cmp "$work/a.zip" "$work/b.zip"
+          unzip -q "$work/a.zip" -d "$work/extracted"
+          pkg_dir="$(echo "$work"/extracted/muse-a2a-*)"
+          venv_python="$(pwd)/.venv/bin/python"
+          no_git_bin="$work/no-git-bin"
+          mkdir -p "$no_git_bin"
+          (cd "$pkg_dir" && "$venv_python" -B -m unittest -v)
+          (cd "$pkg_dir" && env -i PATH="$no_git_bin" HOME="$HOME" "$venv_python" -B -m unittest -v)
