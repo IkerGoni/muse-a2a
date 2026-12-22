@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import socket
@@ -786,19 +787,16 @@ class AuditHardeningRegressionTests(unittest.TestCase):
             store = Store(db_path, initialize=True)
             ro = Store(db_path, initialize=False)
 
-            child_code = (
+            sqlite_child = (
                 'import sqlite3, sys; '
                 'conn = sqlite3.connect(sys.argv[1], timeout=0.0); '
                 'conn.execute("BEGIN IMMEDIATE")'
             )
             with store.tx() as _write_conn:
-                # Open and close a second read-only Store connection in the same process.
-                # If Store._connect called os.open/os.close on mail.db, POSIX would drop
-                # the active fcntl write lock held by _write_conn.
                 with ro.read_tx() as read_conn:
                     read_conn.execute('SELECT COUNT(*) FROM jobs').fetchone()
                 proc = subprocess.run(
-                    [sys.executable, '-B', '-c', child_code, str(db_path)],
+                    [sys.executable, '-B', '-c', sqlite_child, str(db_path)],
                     capture_output=True,
                     text=True,
                     timeout=10,
@@ -806,6 +804,50 @@ class AuditHardeningRegressionTests(unittest.TestCase):
                 )
                 self.assertNotEqual(proc.returncode, 0, 'Child should not acquire write lock')
                 self.assertIn('database is locked', proc.stderr)
+
+            # Direct fcntl.lockf check + negative control (proves zero false positives)
+            fcntl_child = (
+                'import fcntl, os, sys; '
+                'fd = os.open(sys.argv[1], os.O_RDWR); '
+                'fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); '
+                'os.close(fd)'
+            )
+            lock_fd = os.open(db_path, os.O_RDWR)
+            try:
+                fcntl.lockf(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                # Keep read_conn open while checking the child: Store._connect(readonly=True)
+                # must NOT open+close a validation fd on mail.db (which would immediately drop
+                # lock_fd's POSIX fcntl lock before read_conn is even closed).
+                with ro.read_tx() as read_conn:
+                    read_conn.execute('SELECT COUNT(*) FROM jobs').fetchone()
+                    blocked = subprocess.run(
+                        [sys.executable, '-B', '-c', fcntl_child, str(db_path)],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                    self.assertNotEqual(blocked.returncode, 0, 'POSIX fcntl lock was dropped!')
+                    self.assertIn('BlockingIOError', blocked.stderr)
+
+                    # Negative control: opening+closing a duplicate fd on the same inode DOES drop
+                    # the POSIX fcntl lock, allowing the child to acquire LOCK_EX | LOCK_NB.
+                    dup_fd = os.open(db_path, os.O_RDONLY)
+                    os.close(dup_fd)
+                    acquired = subprocess.run(
+                        [sys.executable, '-B', '-c', fcntl_child, str(db_path)],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        acquired.returncode,
+                        0,
+                        f'Negative control failed to observe POSIX lock drop: {acquired.stderr}',
+                    )
+            finally:
+                os.close(lock_fd)
 
     def test_doctor_skips_both_mail_and_local_inbox_when_home_privacy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -998,6 +1040,49 @@ class AuditHardeningRegressionTests(unittest.TestCase):
                 cfg_path.unlink()
                 cfg_path.write_bytes(cfg_real.read_bytes())
                 os.chmod(cfg_path, 0o600)
+
+    def test_local_inbox_creates_nested_0700_dirs_under_umask_022_and_rejects_symlink_ancestor(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / 'home'
+            base.mkdir(mode=0o700)
+            os.chmod(base, 0o700)
+            nested_db = base / 'nested' / 'deep' / 'inbox.db'
+            dcfg = local_inbox.load_local_inbox_config(
+                {'local_inbox': {'enabled': True, 'db_path': 'nested/deep/inbox.db'}},
+                base,
+            )
+            assert dcfg is not None
+            old_umask = os.umask(0o022)
+            try:
+                local_inbox.LocalInbox(dcfg, strict=True)
+                self.assertEqual(stat.S_IMODE(os.lstat(base / 'nested').st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(os.lstat(base / 'nested' / 'deep').st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(os.lstat(nested_db).st_mode), 0o600)
+            finally:
+                os.umask(old_umask)
+
+            # Symlinked ancestor directory must fail closed without creating dirs or DB
+            real_target = Path(tmp) / 'real_target'
+            real_target.mkdir(mode=0o700)
+            os.chmod(real_target, 0o700)
+            sym_ancestor = base / 'sym_ancestor'
+            os.symlink(real_target, sym_ancestor)
+            sym_cfg: local_inbox.InboxConfig = {
+                'config_key': 'local_inbox',
+                'enabled': True,
+                'alias': 'local',
+                'db_path': sym_ancestor / 'sub' / 'inbox.db',
+                'retention_days': 30,
+                'max_messages': 1000,
+                'max_text_bytes': 65536,
+                'max_subject_bytes': 4096,
+                'max_db_bytes': 10485760,
+            }
+            with self.assertRaises(Fault):
+                local_inbox.LocalInbox(sym_cfg, strict=True)
+            self.assertFalse((real_target / 'sub').exists())
 
 
 if __name__ == '__main__':

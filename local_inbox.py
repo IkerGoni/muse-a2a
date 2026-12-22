@@ -565,6 +565,81 @@ def _show_item_ro(
     return _render_meta(row)
 
 
+def _ensure_private_dir_tree(target: Path) -> None:
+    """Create missing directory components at exact 0700 without following symlinked ancestors."""
+    if target.is_absolute():
+        parts = target.parts[1:]
+    else:
+        try:
+            cwd = Path(os.getcwd())
+        except OSError:
+            raise Fault('Local inbox storage permissions are not private') from None
+        parts = (*cwd.parts[1:], *target.parts)
+
+    dir_flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    step_flags = dir_flags | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        cur_fd = os.open('/', dir_flags)
+    except OSError:
+        raise Fault('Local inbox storage permissions are not private') from None
+
+    try:
+        for part in parts:
+            if part == '.':
+                continue
+            if part == '..':
+                try:
+                    next_fd = os.open('..', dir_flags, dir_fd=cur_fd)
+                except OSError:
+                    raise Fault('Local inbox storage permissions are not private') from None
+            else:
+                created = False
+                try:
+                    next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                except FileNotFoundError:
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=cur_fd)
+                        created = True
+                    except FileExistsError:
+                        pass
+                    except OSError:
+                        raise Fault('Local inbox storage permissions are not private') from None
+                    try:
+                        next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                    except OSError:
+                        raise Fault('Local inbox storage permissions are not private') from None
+                except OSError:
+                    raise Fault('Local inbox storage permissions are not private') from None
+                if created:
+                    try:
+                        f_st = os.fstat(next_fd)
+                        if not stat.S_ISDIR(f_st.st_mode) or f_st.st_uid != os.geteuid():
+                            raise Fault('Local inbox storage permissions are not private')
+                        os.fchmod(next_fd, 0o700)
+                    except Fault:
+                        try:
+                            os.close(next_fd)
+                        except OSError:
+                            pass
+                        raise
+                    except OSError:
+                        try:
+                            os.close(next_fd)
+                        except OSError:
+                            pass
+                        raise Fault('Local inbox storage permissions are not private') from None
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+            cur_fd = next_fd
+    finally:
+        try:
+            os.close(cur_fd)
+        except OSError:
+            pass
+
+
 class LocalInbox:
     def __init__(
         self,
@@ -589,9 +664,7 @@ class LocalInbox:
         self.keep = cfg['retention_days'] * 86400
         self.clock = clock
         parent = self.db_path.parent
-        if not os.path.lexists(parent):
-            parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(parent, 0o700)
+        _ensure_private_dir_tree(parent)
         check(
             not os.path.islink(parent) and not os.path.islink(self.db_path),
             'Local inbox storage permissions are not private',
