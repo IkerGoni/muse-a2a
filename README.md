@@ -92,9 +92,10 @@ For remote Muse access (docs/topologies.md Topology C), expose POST /mcp ONLY ov
 ```text
 Set up Muse A2A using ONE source only (use Option B if I filled in <ZIP_PATH>; otherwise use Option A):
 - Option A (repository): https://github.com/IkerGoni/muse-a2a — read it directly if reachable (reading the repository is not installing it). To run code locally, clone and pin to a verified release tag or human-confirmed commit. If the repository is not reachable, ask me for the release ZIP instead of guessing.
-- Option B (release ZIP, no Git required): <ZIP_PATH> — before extracting into a fresh 0700 destination (never overwrite existing state), verify an independently supplied SHA-256 digest and validate every ZIP entry using docs/installation.md.
+- Option B (release ZIP, no Git required): <ZIP_PATH> — before extracting into a fresh 0700 destination (never overwrite existing state), verify an independently supplied SHA-256 digest and validate every ZIP entry using docs/installation.md. If you cannot open docs/installation.md before extraction, ask me for it.
 
 Read AGENTS.md, docs/agent-onboarding.md, and docs/muse-integration.md first.
+Propose your plan and wait for my approval before cloning, extracting, or changing anything.
 For both options, inspect your capabilities before proposing or running commands: if you are connector-only or lack persistent local hosting, stop with a non-secret handoff requiring a persistent bridge host, POST-only HTTPS :443 DNS /mcp endpoint (matching public_url and Origin), secure out-of-band Bearer or surrogate setup via Muse's safe connector form, explicit human approval before any config edits, and the exact 6-tool allowlist (inbox_list, inbox_claim, inbox_release, inbox_reply, send_message, get_task).
 If you can run Python 3.11+ locally without native MCP registration, use the included stdlib mcp_client.py (no uv or bridge required; reuse mcp_client.main(surrogate_provider=...) via a thin fixed provider adapter if needed) and optional dry-run peek_runner.py instead of writing a custom MCP client. Never print secrets, tokens, surrogates, leases, or task bodies.
 ```

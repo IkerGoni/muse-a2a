@@ -46,16 +46,17 @@ Always track these six stages separately: **installation**, **configuration**, *
 ## 3. Path A: Fresh Setup via Pinned Repository URL
 
 Choose **one** source: this repository (`https://github.com/IkerGoni/muse-a2a`) or a verified
-release ZIP ([Path B](#4-path-b-setup-via-verified-release-zip-no-git-required)). Use Option B
-if the operator supplied `<ZIP_PATH>`; otherwise use Option A. If you can
-access the repository, you may read it directly to inspect documentation and code — **reading
-the repository is not installing it**. To run code locally, clone and pin to a verified release
-tag or human-confirmed commit. If the repository is not reachable, **ask the human for the
-release ZIP rather than guessing**.
+release ZIP ([Path B](#4-path-b-setup-via-verified-release-zip-no-git-required)). Use Path B
+if the operator supplied `<ZIP_PATH>`; otherwise use Path A. If you can access the repository,
+you may read it directly to inspect documentation and code — **reading the repository is not
+installing it**. To run code locally, clone and pin to a verified release tag or
+human-confirmed commit. If the repository is not reachable, **ask the human for the release
+ZIP rather than guessing**. If you cannot open `docs/installation.md` before extraction, ask
+the human for it. Propose your plan and wait for human approval before cloning, extracting, or
+changing anything.
 
-> **Note:** Until a verified release commit or tag containing `0.2.0rc3` is published (or when
-> Git/repository access is unavailable), ask for and use
-> [Path B](#4-path-b-setup-via-verified-release-zip-no-git-required) for fresh installations.
+> **Note:** If Git or repository access is unavailable, use
+> [Path B](#4-path-b-setup-via-verified-release-zip-no-git-required).
 
 1. Inspect existing listeners and services read-only and pick two free loopback ports avoiding
    `8788`, `18787`, and `28789` unless explicitly approved.

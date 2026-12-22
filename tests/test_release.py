@@ -703,6 +703,15 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
             'use option b if i filled in <zip_path>; otherwise use option a',
             text_blocks[1].lower(),
         )
+        self.assertIn(
+            'if you cannot open docs/installation.md before extraction, ask me for it.',
+            text_blocks[1].lower(),
+        )
+        self.assertIn(
+            'propose your plan and wait for my approval before cloning, extracting, '
+            'or changing anything.',
+            text_blocks[1].lower(),
+        )
         self.assertIn('reading the repository is not installing it', text_blocks[1].lower())
         self.assertIn('ask me for the release zip', text_blocks[1].lower())
         self.assertIn('zip', text_blocks[1].lower())
