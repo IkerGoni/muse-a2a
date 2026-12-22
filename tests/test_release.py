@@ -1078,7 +1078,7 @@ class TestTwoBridgeReciprocalOnboarding(unittest.TestCase):
     def test_reciprocal_two_bridge_loopback_and_rollback(self) -> None:
         h_port, h_peek, m_port, m_peek = _pick_four_free_ports()
         with tempfile.TemporaryDirectory(prefix='muse-a2a-pair-') as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             home_h = base / 'hermes-state'
             home_m = base / 'muse-state'

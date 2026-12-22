@@ -105,9 +105,9 @@ class DemoAndHealthcheckTests(unittest.TestCase):
     def test_healthcheck_fails_when_not_listening(self) -> None:
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env = dict(os.environ, MUSE_HOME=tmp)
+            env = dict(os.environ, MUSE_HOME=str(home))
             init = subprocess.run(
                 [
                     sys.executable,

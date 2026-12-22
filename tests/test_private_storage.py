@@ -94,7 +94,7 @@ def _init_home(
 class PrivateFileHelperTests(unittest.TestCase):
     def test_accepts_private_0600_and_0400_files_in_0700_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'priv'
+            priv = Path(tmp).resolve() / 'priv'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             f600 = priv / 'rw.txt'
@@ -111,7 +111,7 @@ class PrivateFileHelperTests(unittest.TestCase):
 
     def test_rejects_bad_dir_perms_symlink_hardlink_exec_uid_and_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             priv = base / 'priv'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
@@ -174,7 +174,7 @@ class PrivateFileHelperTests(unittest.TestCase):
 class StorePrivateStorageTests(unittest.TestCase):
     def test_store_creates_0600_db_under_permissive_umask(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'home'
+            priv = Path(tmp).resolve() / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             db_path = priv / 'mail.db'
@@ -195,7 +195,7 @@ class StorePrivateStorageTests(unittest.TestCase):
 
     def test_store_initialize_fails_closed_on_insecure_dir_db_and_sidecars(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             priv = base / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
@@ -302,7 +302,7 @@ class BridgePrivateStorageTests(unittest.TestCase):
 
     def test_serve_and_token_fail_closed_on_perms_symlinks_and_hardlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             home = base / 'state'
             port, peek_port = _init_home(home)
 
@@ -423,7 +423,7 @@ class BridgePrivateStorageTests(unittest.TestCase):
 class LocalInboxAndProbePrivateStorageTests(unittest.TestCase):
     def test_local_inbox_cli_fails_closed_on_insecure_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             home = base / 'state'
             _init_home(home, enable_local_inbox=True)
 
@@ -485,7 +485,7 @@ class LocalInboxAndProbePrivateStorageTests(unittest.TestCase):
 
     def test_probe_fails_closed_on_insecure_config_and_token(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             home = base / 'state'
             _init_home(home)
             cfg_path = home / 'config.json'
@@ -575,7 +575,7 @@ class LocalInboxAndProbePrivateStorageTests(unittest.TestCase):
 class AuditHardeningRegressionTests(unittest.TestCase):
     def test_exact_permission_modes_reject_special_and_missing_owner_bits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             priv = base / 'priv'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
@@ -624,7 +624,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_symlinked_ancestor_directory_rejected_across_helpers_store_and_clis(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             real_parent = base / 'real_parent'
             real_parent.mkdir(mode=0o700)
             os.chmod(real_parent, 0o700)
@@ -659,7 +659,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_preexisting_insecure_sidecars_fail_closed_and_readonly_respects_private(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             priv = base / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
@@ -688,7 +688,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_doctor_does_not_open_sqlite_when_home_has_invalid_file_or_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             home = base / 'state'
             _init_home(home)
             for suffix in ('-wal', '-shm'):
@@ -726,7 +726,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_read_time_oserror_converts_cleanly_to_fault_and_probe_system_exit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'priv'
+            priv = Path(tmp).resolve() / 'priv'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             target = priv / 'secret.txt'
@@ -780,7 +780,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_posix_fcntl_lock_preserved_across_same_process_readonly_open(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'home'
+            priv = Path(tmp).resolve() / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             db_path = priv / 'mail.db'
@@ -851,7 +851,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_doctor_skips_both_mail_and_local_inbox_when_home_privacy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / 'state'
+            home = Path(tmp).resolve() / 'state'
             _init_home(home, enable_local_inbox=True)
             inbox_dir = home / 'local-inbox'
             for path in (
@@ -879,7 +879,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_store_inspect_defaults_to_require_private_true(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'home'
+            priv = Path(tmp).resolve() / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             db_path = priv / 'mail.db'
@@ -907,7 +907,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_local_inbox_fails_closed_without_chmod_on_insecure_db_and_sidecars(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / 'state'
+            home = Path(tmp).resolve() / 'state'
             _init_home(home, enable_local_inbox=True)
             inbox_dir = home / 'local-inbox'
             inbox_db = inbox_dir / 'inbox.db'
@@ -956,7 +956,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_preexisting_insecure_journal_sidecar_fails_closed_without_modification(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            priv = Path(tmp) / 'home'
+            priv = Path(tmp).resolve() / 'home'
             priv.mkdir(mode=0o700)
             os.chmod(priv, 0o700)
             db_path = priv / 'mail.db'
@@ -978,7 +978,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
 
     def test_doctor_emits_structured_json_on_insecure_home_dir_and_symlink_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             home = base / 'state'
             _init_home(home, enable_local_inbox=True)
             inbox_dir = home / 'local-inbox'
@@ -1045,7 +1045,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp) / 'home'
+            base = Path(tmp).resolve() / 'home'
             base.mkdir(mode=0o700)
             os.chmod(base, 0o700)
             nested_db = base / 'nested' / 'deep' / 'inbox.db'
@@ -1064,7 +1064,7 @@ class AuditHardeningRegressionTests(unittest.TestCase):
                 os.umask(old_umask)
 
             # Symlinked ancestor directory must fail closed without creating dirs or DB
-            real_target = Path(tmp) / 'real_target'
+            real_target = Path(tmp).resolve() / 'real_target'
             real_target.mkdir(mode=0o700)
             os.chmod(real_target, 0o700)
             sym_ancestor = base / 'sym_ancestor'
@@ -1083,6 +1083,33 @@ class AuditHardeningRegressionTests(unittest.TestCase):
             with self.assertRaises(Fault):
                 local_inbox.LocalInbox(sym_cfg, strict=True)
             self.assertFalse((real_target / 'sub').exists())
+
+    def test_bridge_demo_succeeds_under_symlinked_tmpdir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            real_tmp = base / 'real_tmp'
+            real_tmp.mkdir(mode=0o700)
+            os.chmod(real_tmp, 0o700)
+            link_tmp = base / 'tmp_link'
+            os.symlink(real_tmp, link_tmp)
+
+            env = dict(os.environ, TMPDIR=str(link_tmp))
+            env.pop('MUSE_HOME', None)
+            env.pop('MUSE_LISTEN_HOST', None)
+            env.pop('MUSE_ALLOW_CONTAINER_LISTEN', None)
+            proc = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'bridge.py'), 'demo', '--json'],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertTrue(data['ok'])
+            self.assertTrue(data['temp_home_cleaned'])
 
 
 if __name__ == '__main__':

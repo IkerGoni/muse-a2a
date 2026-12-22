@@ -83,7 +83,7 @@ class BridgeInitAndDiagnosticsTests(unittest.TestCase):
     def test_defaults_and_parameterized_identities_and_doctor_safety(self) -> None:
         p1, p2, p3, p4, p5, p6 = _free_ports(6)
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
 
             # 1. Default init remains muse/hermes
@@ -205,7 +205,7 @@ class BridgeInitAndDiagnosticsTests(unittest.TestCase):
     def test_invalid_conflicting_existing_state_and_partial_init_rollback(self) -> None:
         p1, p2 = _free_ports(2)
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
 
             # Invalid identities
@@ -361,7 +361,7 @@ class BridgeInitAndDiagnosticsTests(unittest.TestCase):
     def test_safe_eight_step_disposable_credential_recovery(self) -> None:
         port, peek_port = _free_ports(2)
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             home = base / 'state'
             quarantine = base / 'quarantine'

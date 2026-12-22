@@ -15,7 +15,7 @@ class Delivery(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = str(Path(tmp.name) / 'test.db')
+        self.path = str(Path(tmp.name).resolve() / 'test.db')
         self.now = 1.0
         self.db = Store(self.path, 10, 2, clock=lambda: self.now)
         self.msg: dict[str, object] = {
@@ -96,7 +96,7 @@ class Delivery(unittest.TestCase):
 
     def test_inspect_is_non_mutating(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            missing_path = Path(tmp) / 'never_created.db'
+            missing_path = Path(tmp).resolve() / 'never_created.db'
             ro = Store(missing_path, initialize=False)
             info = ro.inspect()
             self.assertFalse(info['exists'])
@@ -113,14 +113,14 @@ class Delivery(unittest.TestCase):
 
         # Symlink DB path reports invalid_file without opening target
         with tempfile.TemporaryDirectory() as tmp:
-            link = Path(tmp) / 'link.db'
+            link = Path(tmp).resolve() / 'link.db'
             os.symlink(self.path, link)
             link_info = Store(link, initialize=False).inspect()
             self.assertEqual(link_info['integrity'], 'invalid_file')
 
     def test_max_pending_bounds_queue_preserves_replays_and_bounds_peek(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            db_path = Path(tmp) / 'bounded.db'
+            db_path = Path(tmp).resolve() / 'bounded.db'
             store = Store(db_path, ttl=10, attempts=2, clock=lambda: self.now, max_pending=2)
             m1: dict[str, object] = {
                 'messageId': 'm1',
@@ -175,7 +175,7 @@ class Delivery(unittest.TestCase):
 
     def test_inspect_wal_sidecar_and_insecure_permission_behavior(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            ro_dir = Path(tmp) / 'private'
+            ro_dir = Path(tmp).resolve() / 'private'
             ro_dir.mkdir(mode=0o700)
             os.chmod(ro_dir, 0o700)
             db_path = ro_dir / 'mail.db'
@@ -225,7 +225,7 @@ class Delivery(unittest.TestCase):
 
     def test_outgoing_retention_preserves_unconfirmed_and_expires_completed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            db_path = Path(tmp) / 'retention.db'
+            db_path = Path(tmp).resolve() / 'retention.db'
             now = 1000.0
             store = Store(db_path, days=7, clock=lambda: now)
             with store.tx() as conn:

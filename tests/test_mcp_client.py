@@ -276,7 +276,7 @@ class McpClientValidationAndBoundaryTests(unittest.TestCase):
 
     def test_invalid_credential_sources_and_no_secret_cli_flags(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             state_dir = base / 'state'
 
@@ -421,7 +421,7 @@ class McpClientRealBridgeTests(unittest.TestCase):
         self.addCleanup(trap.shutdown)
 
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             bridge = _LoopbackBridge(base, lease_seconds=60, enable_local=True)
             bridge.start()
@@ -584,7 +584,7 @@ class McpClientRealBridgeTests(unittest.TestCase):
 
     def test_expired_claim_and_concurrency_and_lost_response_reconciliation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             bridge = _LoopbackBridge(base, lease_seconds=3, enable_local=False)
             bridge.start()
@@ -799,7 +799,7 @@ class McpClientProtocolAndSurrogateTests(unittest.TestCase):
         self.addCleanup(srv.shutdown)
 
         with tempfile.TemporaryDirectory() as tmp:
-            tok = Path(tmp) / 'tok'
+            tok = Path(tmp).resolve() / 'tok'
             _write_private(tok, 'synthetic-secret-token-xyz\n')
             auth = TokenFileAuthorizer(tok)
 
@@ -851,7 +851,7 @@ class McpClientProtocolAndSurrogateTests(unittest.TestCase):
 
     def test_synthetic_surrogate_connect_egress_proxy_swap(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             bridge = _LoopbackBridge(base, lease_seconds=60, enable_local=False)
             bridge.start()
@@ -1177,7 +1177,7 @@ class McpClientProtocolAndSurrogateTests(unittest.TestCase):
             raise OSError('blocked')
 
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             state_dir = base / 'st'
             for no_proxy_var in ('No_Proxy', 'nO_pRoXy'):
