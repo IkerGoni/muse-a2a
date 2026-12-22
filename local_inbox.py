@@ -18,7 +18,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
-from core import Fault, Store, check, has_control_chars, normalize_message
+from core import (
+    Fault,
+    Store,
+    check,
+    has_control_chars,
+    normalize_message,
+    read_private_text_file,
+    validate_private_dir,
+)
 
 STATE_MAP = {
     'pending': 'SUBMITTED',
@@ -78,18 +86,20 @@ def _iso_utc(ts: float | None) -> str | None:
 
 def is_private_path(path: str | Path, *, expect_dir: bool = False) -> bool:
     """Return True iff path is owned by current UID, non-symlink, non-hardlink, and private."""
+    if expect_dir:
+        try:
+            validate_private_dir(path, 'directory')
+        except Fault:
+            return False
+        return True
     try:
         st = os.lstat(path)
     except OSError:
         return False
     if stat.S_ISLNK(st.st_mode):
         return False
-    if expect_dir:
-        if not stat.S_ISDIR(st.st_mode) or (st.st_mode & 0o077):
-            return False
-    else:
-        if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o177) or st.st_nlink != 1:
-            return False
+    if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600 or st.st_nlink != 1:
+        return False
     return st.st_uid == os.geteuid()
 
 
@@ -97,7 +107,7 @@ def storage_is_private(db_path: Path) -> bool:
     parent = db_path.parent
     if not is_private_path(parent, expect_dir=True):
         return False
-    for suffix in ('', '-wal', '-shm'):
+    for suffix in ('', '-wal', '-shm', '-journal'):
         candidate = parent / (db_path.name + suffix)
         if os.path.lexists(candidate) and not is_private_path(candidate, expect_dir=False):
             return False
@@ -319,7 +329,7 @@ def _write_private_file(out: Path, data: bytes, *, force: bool = False) -> None:
 
 def _storage_bytes(db_path: Path) -> int:
     total = 0
-    for suffix in ('', '-wal', '-shm'):
+    for suffix in ('', '-wal', '-shm', '-journal'):
         candidate = db_path.parent / (db_path.name + suffix)
         try:
             total += os.lstat(candidate).st_size
@@ -555,6 +565,81 @@ def _show_item_ro(
     return _render_meta(row)
 
 
+def _ensure_private_dir_tree(target: Path) -> None:
+    """Create missing directory components at exact 0700 without following symlinked ancestors."""
+    if target.is_absolute():
+        parts = target.parts[1:]
+    else:
+        try:
+            cwd = Path(os.getcwd())
+        except OSError:
+            raise Fault('Local inbox storage permissions are not private') from None
+        parts = (*cwd.parts[1:], *target.parts)
+
+    dir_flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    step_flags = dir_flags | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        cur_fd = os.open('/', dir_flags)
+    except OSError:
+        raise Fault('Local inbox storage permissions are not private') from None
+
+    try:
+        for part in parts:
+            if part == '.':
+                continue
+            if part == '..':
+                try:
+                    next_fd = os.open('..', dir_flags, dir_fd=cur_fd)
+                except OSError:
+                    raise Fault('Local inbox storage permissions are not private') from None
+            else:
+                created = False
+                try:
+                    next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                except FileNotFoundError:
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=cur_fd)
+                        created = True
+                    except FileExistsError:
+                        pass
+                    except OSError:
+                        raise Fault('Local inbox storage permissions are not private') from None
+                    try:
+                        next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                    except OSError:
+                        raise Fault('Local inbox storage permissions are not private') from None
+                except OSError:
+                    raise Fault('Local inbox storage permissions are not private') from None
+                if created:
+                    try:
+                        f_st = os.fstat(next_fd)
+                        if not stat.S_ISDIR(f_st.st_mode) or f_st.st_uid != os.geteuid():
+                            raise Fault('Local inbox storage permissions are not private')
+                        os.fchmod(next_fd, 0o700)
+                    except Fault:
+                        try:
+                            os.close(next_fd)
+                        except OSError:
+                            pass
+                        raise
+                    except OSError:
+                        try:
+                            os.close(next_fd)
+                        except OSError:
+                            pass
+                        raise Fault('Local inbox storage permissions are not private') from None
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+            cur_fd = next_fd
+    finally:
+        try:
+            os.close(cur_fd)
+        except OSError:
+            pass
+
+
 class LocalInbox:
     def __init__(
         self,
@@ -579,11 +664,7 @@ class LocalInbox:
         self.keep = cfg['retention_days'] * 86400
         self.clock = clock
         parent = self.db_path.parent
-        created_parent = False
-        if not os.path.lexists(parent):
-            parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(parent, 0o700)
-            created_parent = True
+        _ensure_private_dir_tree(parent)
         check(
             not os.path.islink(parent) and not os.path.islink(self.db_path),
             'Local inbox storage permissions are not private',
@@ -593,7 +674,6 @@ class LocalInbox:
                 storage_is_private(self.db_path),
                 'Local inbox storage permissions are not private',
             )
-        existed = os.path.lexists(self.db_path)
         self.store = Store(
             self.db_path,
             ttl=600,
@@ -630,19 +710,8 @@ class LocalInbox:
                 db.execute('ALTER TABLE inbox_items ADD COLUMN stored_bytes INTEGER')
             if 'request_fingerprint' not in cols:
                 db.execute('ALTER TABLE inbox_items ADD COLUMN request_fingerprint TEXT')
-        if not existed or created_parent:
-            self._chmod_storage_files()
         if strict:
             self._require_private()
-
-    def _chmod_storage_files(self) -> None:
-        parent = self.db_path.parent
-        for suffix in ('', '-wal', '-shm'):
-            candidate = parent / (self.db_path.name + suffix)
-            if os.path.lexists(candidate):
-                st = os.lstat(candidate)
-                if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode) and st.st_nlink == 1:
-                    os.chmod(candidate, 0o600)
 
     def _require_private(self) -> None:
         check(storage_is_private(self.db_path), 'Local inbox storage permissions are not private')
@@ -901,18 +970,12 @@ class LocalInbox:
             pruned = self._prune_in_tx(db, now)
             remaining = int(db.execute('SELECT COUNT(*) FROM inbox_items').fetchone()[0])
         try:
-            with closing(
-                sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None)
-            ) as db:
-                db.execute('PRAGMA busy_timeout=5000')
-                db.execute('PRAGMA temp_store=MEMORY')
-                db.execute('PRAGMA secure_delete=ON')
+            with closing(self.store._connect(readonly=False, autocommit=True)) as db:
                 db.execute('VACUUM')
                 db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
                 used_bytes = _used_db_bytes(db)
         except sqlite3.OperationalError:
             raise Fault('Local inbox is busy; retry prune later') from None
-        self._chmod_storage_files()
         self._require_private()
         return {
             'pruned': pruned,
@@ -990,8 +1053,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     home = Path(args.home or os.getenv('MUSE_HOME', 'state'))
     config_path = home / 'config.json'
-    check(config_path.exists(), 'Run bridge.py init first')
-    cfg = json.loads(config_path.read_text(encoding='utf-8'))
+    check(os.path.lexists(home), 'Run bridge.py init first')
+    validate_private_dir(home, 'state directory')
+    check(os.path.lexists(config_path), 'Run bridge.py init first')
+    cfg = json.loads(read_private_text_file(config_path, 'config.json', check_parent=False))
     check(isinstance(cfg, dict), 'Invalid configuration')
     dcfg = load_local_inbox_config(cfg, home)
     check(dcfg is not None, 'Local inbox is not enabled')

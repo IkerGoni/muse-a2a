@@ -22,7 +22,16 @@ from urllib.parse import urlsplit
 
 import uvicorn
 
-from core import Fault, Store, check, digest, loopback_url, resolve_loopback_host
+from core import (
+    Fault,
+    Store,
+    check,
+    digest,
+    loopback_url,
+    read_private_text_file,
+    resolve_loopback_host,
+    validate_private_dir,
+)
 from peer import LocalInboxProtocol, safe_url
 from server import INFO, apps
 
@@ -30,7 +39,7 @@ HOME = Path(os.getenv('MUSE_HOME', 'state'))
 CONFIG = HOME / 'config.json'
 IDENTITY_RE = re.compile(r'^[a-z0-9_-]{1,48}$')
 _EXISTING_STATE_NAMES = frozenset(
-    {'mail.db', 'mail.db-wal', 'mail.db-shm', 'local-inbox', 'director-inbox'}
+    {'mail.db', 'mail.db-wal', 'mail.db-shm', 'mail.db-journal', 'local-inbox', 'director-inbox'}
 )
 
 
@@ -47,7 +56,7 @@ def _check_init_home(home: Path, config_path: Path) -> None:
     check(
         not stat.S_ISLNK(st.st_mode)
         and stat.S_ISDIR(st.st_mode)
-        and (st.st_mode & 0o077) == 0
+        and stat.S_IMODE(st.st_mode) == 0o700
         and st.st_uid == os.geteuid(),
         'State directory must be a private 0700 directory owned by the current user',
     )
@@ -108,26 +117,26 @@ def private(path: Path, data: str) -> None:
 
 def _home_files_private(home: Path) -> bool:
     try:
-        home_st = os.lstat(home)
-    except OSError:
+        validate_private_dir(home, 'state directory')
+    except Fault:
         return False
-    if (
-        stat.S_ISLNK(home_st.st_mode)
-        or not stat.S_ISDIR(home_st.st_mode)
-        or (home_st.st_mode & 0o077)
-        or home_st.st_uid != os.geteuid()
-    ):
-        return False
+    writable_db_names = frozenset({'mail.db', 'mail.db-wal', 'mail.db-shm', 'mail.db-journal'})
     try:
         for entry in home.iterdir():
             st = os.lstat(entry)
             if stat.S_ISLNK(st.st_mode) or st.st_uid != os.geteuid():
                 return False
+            mode = stat.S_IMODE(st.st_mode)
             if stat.S_ISDIR(st.st_mode):
-                if st.st_mode & 0o077:
+                if mode != 0o700:
                     return False
             elif stat.S_ISREG(st.st_mode):
-                if (st.st_mode & 0o177) or st.st_nlink != 1:
+                if st.st_nlink != 1:
+                    return False
+                if entry.name in writable_db_names:
+                    if mode != 0o600:
+                        return False
+                elif mode not in (0o600, 0o400):
                     return False
             else:
                 return False
@@ -147,6 +156,10 @@ def token(
     _validate_identity(actor, 'actor')
     check(scope in ('mcp', 'a2a'), 'Invalid scope')
     base = HOME if home is None else home
+    check(
+        _home_files_private(base),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     path = base / f'{actor}.{scope}.token'
     if revoke:
         with db.tx() as conn:
@@ -244,8 +257,10 @@ def inspect_configured_local_inbox(
 
 def _load_validated_config(home: Path) -> dict[str, object]:
     config_path = home / 'config.json'
-    check(config_path.exists(), 'Run init first')
-    raw = json.loads(config_path.read_text(encoding='utf-8'))
+    check(os.path.lexists(home), 'Run init first')
+    validate_private_dir(home, 'state directory')
+    check(os.path.lexists(config_path), 'Run init first')
+    raw = json.loads(read_private_text_file(config_path, 'config.json', check_parent=False))
     check(isinstance(raw, dict), 'Invalid configuration')
     assert isinstance(raw, dict)
     check(
@@ -280,8 +295,10 @@ def _load_validated_config(home: Path) -> dict[str, object]:
         val = raw.get(key)
         check(type(val) is int and val > 0, f'Invalid {key}')
     peer_token_path = home / 'peer.token'
-    if peer_token_path.exists():
-        raw['peer_token'] = peer_token_path.read_text(encoding='utf-8').strip()
+    if os.path.lexists(peer_token_path):
+        raw['peer_token'] = read_private_text_file(
+            peer_token_path, 'peer.token', max_bytes=4096, check_parent=False
+        ).strip()
     return raw
 
 
@@ -359,6 +376,10 @@ async def serve(
     *,
     host: str = '127.0.0.1',
 ) -> None:
+    check(
+        _home_files_private(db.path.parent),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     port = cfg['port']
     peek_port = cfg['peek_port']
     assert isinstance(port, int) and isinstance(peek_port, int)
@@ -512,26 +533,36 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(output_init, indent=None if args.json else 2))
         return
 
-    cfg = _load_validated_config(home)
-    if args.action == 'healthcheck':
-        health = healthcheck(cfg)
-        print(json.dumps(health, indent=None if args.json else 2))
-        if not health['ok']:
-            sys.exit(1)
-        return
-
-    lease_seconds = cfg['lease_seconds']
-    max_expiries = cfg['max_expiries']
-    retention_days = cfg['retention_days']
-    max_pending = cfg['max_pending']
-    assert (
-        isinstance(lease_seconds, int)
-        and isinstance(max_expiries, int)
-        and isinstance(retention_days, int)
-        and isinstance(max_pending, int)
-    )
-
     if args.action == 'doctor':
+        check(os.path.lexists(home), 'Run init first')
+        private_files = _home_files_private(home)
+        if not private_files:
+            result: dict[str, object] = {
+                **INFO,
+                'mailbox': '',
+                'peer': '',
+                'wal': False,
+                'integrity': 'insecure_permissions',
+                'scopes': {},
+                'queue': {},
+                'unconfirmed': 0,
+                'max_pending': 0,
+                'peer_ready': False,
+                'private_files': False,
+            }
+            print(json.dumps(result, indent=None if args.json else 2))
+            sys.exit(1)
+        cfg = _load_validated_config(home)
+        lease_seconds = cfg['lease_seconds']
+        max_expiries = cfg['max_expiries']
+        retention_days = cfg['retention_days']
+        max_pending = cfg['max_pending']
+        assert (
+            isinstance(lease_seconds, int)
+            and isinstance(max_expiries, int)
+            and isinstance(retention_days, int)
+            and isinstance(max_pending, int)
+        )
         mail_info = Store(
             home / 'mail.db',
             lease_seconds,
@@ -543,8 +574,7 @@ def main(argv: list[str] | None = None) -> None:
         inbox_info = inspect_configured_local_inbox(cfg, home)
         scopes = mail_info['scopes']
         assert isinstance(scopes, dict)
-        private_files = _home_files_private(home)
-        result: dict[str, object] = {
+        result = {
             **INFO,
             'mailbox': str(cfg['mailbox']),
             'peer': str(cfg['peer']),
@@ -573,6 +603,29 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         return
 
+    cfg = _load_validated_config(home)
+    if args.action == 'healthcheck':
+        health = healthcheck(cfg)
+        print(json.dumps(health, indent=None if args.json else 2))
+        if not health['ok']:
+            sys.exit(1)
+        return
+
+    lease_seconds = cfg['lease_seconds']
+    max_expiries = cfg['max_expiries']
+    retention_days = cfg['retention_days']
+    max_pending = cfg['max_pending']
+    assert (
+        isinstance(lease_seconds, int)
+        and isinstance(max_expiries, int)
+        and isinstance(retention_days, int)
+        and isinstance(max_pending, int)
+    )
+
+    check(
+        _home_files_private(home),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     db = Store(
         home / 'mail.db',
         lease_seconds,

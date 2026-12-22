@@ -7,25 +7,18 @@ import http.client
 import json
 import os
 import re
-import stat
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from core import Fault, loopback_url, resolve_loopback_host
+from core import Fault, loopback_url, read_private_text_file, resolve_loopback_host
 
 
-def _read_regular_file(path: Path, label: str) -> str:
+def _read_regular_file(path: Path, label: str, *, max_bytes: int = 1048576) -> str:
     try:
-        st = os.lstat(path)
-    except OSError:
-        raise SystemExit(f'Missing {label}; check MUSE_HOME') from None
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
-        raise SystemExit(f'Invalid {label}: expected a regular non-symlink file')
-    try:
-        return path.read_text(encoding='utf-8')
-    except (OSError, UnicodeDecodeError):
-        raise SystemExit(f'Cannot read {label}; check local file permissions') from None
+        return read_private_text_file(path, label, max_bytes=max_bytes)
+    except Fault as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -59,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     if not isinstance(raw_actor, str) or not re.fullmatch(r'[a-z0-9_-]{1,48}', raw_actor):
         raise SystemExit('Invalid actor; expected [a-z0-9_-]{1,48}')
     token_name = f'{raw_actor}.a2a.token'
-    key = _read_regular_file(home / token_name, token_name).strip()
+    key = _read_regular_file(home / token_name, token_name, max_bytes=4096).strip()
     if not key:
         raise SystemExit(
             f'Missing or empty {token_name}; check MUSE_HOME or issue an a2a token'

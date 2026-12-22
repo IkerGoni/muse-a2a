@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -20,6 +21,10 @@ STATE_LABELS = {
     'done': 'COMPLETED',
     'dead': 'FAILED',
 }
+
+_READ_CHUNK_SIZE = 65536
+_DEFAULT_MAX_PRIVATE_FILE_BYTES = 1048576
+_SQLITE_SIDECAR_SUFFIXES: tuple[str, ...] = ('-wal', '-shm', '-journal')
 
 
 class Fault(ValueError):
@@ -146,6 +151,266 @@ def _apply_read_pragmas(db: sqlite3.Connection) -> None:
     db.execute('PRAGMA temp_store=MEMORY')
 
 
+def _open_dir_chain_fd(target: Path, label: str) -> int:
+    """Open target directory by stepping from '/' with O_DIRECTORY | O_NOFOLLOW."""
+    if target.is_absolute():
+        parts = target.parts[1:]
+    else:
+        try:
+            cwd = Path(os.getcwd())
+        except OSError:
+            raise Fault(f'Cannot inspect {label}') from None
+        parts = (*cwd.parts[1:], *target.parts)
+
+    dir_flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    step_flags = dir_flags | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        cur_fd = os.open('/', dir_flags)
+    except OSError:
+        raise Fault(f'Cannot open {label}') from None
+
+    try:
+        for idx, part in enumerate(parts):
+            if part == '.':
+                continue
+            if part == '..':
+                try:
+                    next_fd = os.open('..', dir_flags, dir_fd=cur_fd)
+                except OSError:
+                    raise Fault(f'Cannot open {label}') from None
+            else:
+                try:
+                    next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                except FileNotFoundError:
+                    raise Fault(f'Missing {label}') from None
+                except OSError as exc:
+                    if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                        if idx == len(parts) - 1:
+                            raise Fault(f'{label} must be a real non-symlink directory') from None
+                        raise Fault(
+                            f'{label} must not traverse a symlinked directory'
+                        ) from None
+                    raise Fault(f'Cannot open {label}') from None
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+            cur_fd = next_fd
+        return cur_fd
+    except BaseException:
+        try:
+            os.close(cur_fd)
+        except OSError:
+            pass
+        raise
+
+
+def _check_no_symlink_ancestors(target: Path, label: str) -> None:
+    """Reject any symlink component along target (including relative CWD ancestors)."""
+    dir_fd = _open_dir_chain_fd(target, label)
+    try:
+        os.close(dir_fd)
+    except OSError:
+        pass
+
+
+def _open_private_dir_fd(
+    path: str | Path,
+    label: str = 'state directory',
+) -> tuple[int, os.stat_result]:
+    """Open path via component-wise O_DIRECTORY | O_NOFOLLOW and verify exact 0700 + UID."""
+    dir_fd = _open_dir_chain_fd(Path(path), label)
+    try:
+        f_st = os.fstat(dir_fd)
+    except OSError:
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'Cannot inspect {label}') from None
+    if not stat.S_ISDIR(f_st.st_mode):
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'{label} must be a real non-symlink directory')
+    if f_st.st_uid != os.geteuid():
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'{label} must be owned by the current user')
+    if stat.S_IMODE(f_st.st_mode) != 0o700:
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'{label} must have private 0700 permissions')
+    return dir_fd, f_st
+
+
+def _check_regular_file_stat(
+    st: os.stat_result,
+    label: str,
+    *,
+    allow_readonly: bool,
+) -> None:
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise Fault(f'Invalid {label}: expected a regular non-symlink file')
+    if st.st_nlink != 1:
+        raise Fault(f'{label} must not be hardlinked')
+    if st.st_uid != os.geteuid():
+        raise Fault(f'{label} must be owned by the current user')
+    mode = stat.S_IMODE(st.st_mode)
+    if allow_readonly:
+        if mode not in (0o600, 0o400):
+            raise Fault(f'{label} must have private 0600 or 0400 permissions')
+    elif mode != 0o600:
+        raise Fault(f'{label} must have private 0600 permissions')
+
+
+def _lstat_private_file_at(
+    dir_fd: int,
+    name: str,
+    label: str,
+    *,
+    allow_readonly: bool = False,
+) -> os.stat_result:
+    """Validate file relative to dir_fd via lstat only (never opens/closes an fd on SQLite DBs)."""
+    try:
+        l_st = os.lstat(name, dir_fd=dir_fd)
+    except FileNotFoundError:
+        raise Fault(f'Missing {label}') from None
+    except OSError:
+        raise Fault(f'Cannot inspect {label}') from None
+    _check_regular_file_stat(l_st, label, allow_readonly=allow_readonly)
+    return l_st
+
+
+def validate_private_dir(path: str | Path, label: str = 'state directory') -> os.stat_result:
+    """Verify path is a real 0700 directory owned by the current UID (no symlink ancestors)."""
+    dir_fd, f_st = _open_private_dir_fd(path, label)
+    try:
+        return f_st
+    finally:
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+
+
+def validate_private_regular_file(
+    path: str | Path,
+    label: str = 'file',
+    *,
+    allow_readonly: bool = True,
+) -> os.stat_result:
+    """Verify path is a regular non-symlink, non-hardlinked private file owned by current UID."""
+    target = Path(path)
+    _check_no_symlink_ancestors(target.parent, f'{label} directory')
+    try:
+        st = os.lstat(target)
+    except FileNotFoundError:
+        raise Fault(f'Missing {label}') from None
+    except OSError:
+        raise Fault(f'Cannot inspect {label}') from None
+    _check_regular_file_stat(st, label, allow_readonly=allow_readonly)
+    return st
+
+
+def read_private_regular_file(
+    path: str | Path,
+    label: str,
+    *,
+    max_bytes: int = _DEFAULT_MAX_PRIVATE_FILE_BYTES,
+    check_parent: bool = True,
+) -> bytes:
+    """Read a private regular file via validated dir_fd + O_NOFOLLOW + fstat."""
+    target = Path(path)
+    if check_parent:
+        dir_fd, _ = _open_private_dir_fd(target.parent, f'{label} directory')
+    else:
+        dir_fd = _open_dir_chain_fd(target.parent, f'{label} directory')
+    fd = -1
+    try:
+        try:
+            st = os.lstat(target.name, dir_fd=dir_fd)
+        except FileNotFoundError:
+            raise Fault(f'Missing {label}') from None
+        except OSError:
+            raise Fault(f'Cannot inspect {label}') from None
+        _check_regular_file_stat(st, label, allow_readonly=True)
+        if st.st_size > max_bytes:
+            raise Fault(f'{label} exceeds maximum allowed size')
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+        try:
+            fd = os.open(target.name, flags, dir_fd=dir_fd)
+        except FileNotFoundError:
+            raise Fault(f'Missing {label}') from None
+        except OSError:
+            raise Fault(f'Cannot open {label}') from None
+        try:
+            f_st = os.fstat(fd)
+        except OSError:
+            raise Fault(f'Cannot read {label}') from None
+        if (
+            not stat.S_ISREG(f_st.st_mode)
+            or f_st.st_nlink != 1
+            or f_st.st_uid != os.geteuid()
+            or f_st.st_dev != st.st_dev
+            or f_st.st_ino != st.st_ino
+        ):
+            raise Fault(f'{label} changed during read')
+        if stat.S_IMODE(f_st.st_mode) not in (0o600, 0o400):
+            raise Fault(f'{label} must have private 0600 or 0400 permissions')
+        chunks: list[bytes] = []
+        total = 0
+        try:
+            with os.fdopen(fd, 'rb') as handle:
+                fd = -1
+                while True:
+                    block = handle.read(_READ_CHUNK_SIZE)
+                    if not block:
+                        break
+                    total += len(block)
+                    if total > max_bytes:
+                        raise Fault(f'{label} exceeds maximum allowed size')
+                    chunks.append(block)
+        except OSError:
+            raise Fault(f'Cannot read {label}') from None
+        return b''.join(chunks)
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+
+
+def read_private_text_file(
+    path: str | Path,
+    label: str,
+    *,
+    max_bytes: int = _DEFAULT_MAX_PRIVATE_FILE_BYTES,
+    check_parent: bool = True,
+) -> str:
+    """Read a UTF-8 private regular file with strict permission and link validation."""
+    raw = read_private_regular_file(
+        path,
+        label,
+        max_bytes=max_bytes,
+        check_parent=check_parent,
+    )
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise Fault(f'Cannot decode {label}') from None
+
+
 class Store:
     def __init__(
         self,
@@ -189,18 +454,180 @@ class Store:
                       hash TEXT PRIMARY KEY, actor TEXT, scope TEXT);
                     """
                 )
+            dir_fd, _ = _open_private_dir_fd(self.path.parent, 'database directory')
+            try:
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
+                    name = self.path.name + suffix
+                    try:
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    except Fault as exc:
+                        if str(exc) == f'Missing {name}':
+                            continue
+                        raise
+            finally:
+                try:
+                    os.close(dir_fd)
+                except OSError:
+                    pass
 
-    def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
+    def _connect(
+        self,
+        *,
+        readonly: bool = False,
+        require_private: bool = True,
+        autocommit: bool = False,
+    ) -> sqlite3.Connection:
+        parent = self.path.parent
         if readonly:
-            uri = f'{self.path.resolve().as_uri()}?mode=ro'
-            db = sqlite3.connect(uri, uri=True, timeout=5.0)
-            db.row_factory = sqlite3.Row
-            _apply_read_pragmas(db)
+            if not require_private:
+                _check_no_symlink_ancestors(parent, 'database directory')
+                try:
+                    st = os.lstat(self.path)
+                except FileNotFoundError:
+                    raise Fault(f'Missing {self.path.name}') from None
+                except OSError:
+                    raise Fault(f'Cannot inspect {self.path.name}') from None
+                if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                    raise Fault(f'Invalid {self.path.name}: expected a regular non-symlink file')
+                try:
+                    abs_path = Path(os.path.abspath(self.path))
+                except OSError:
+                    raise Fault(f'Cannot inspect {self.path.name}') from None
+                uri = f'{abs_path.as_uri()}?mode=ro'
+                db = sqlite3.connect(uri, uri=True, timeout=5.0)
+                db.row_factory = sqlite3.Row
+                _apply_read_pragmas(db)
+                return db
+            dir_fd, dir_st = _open_private_dir_fd(parent, 'database directory')
+            try:
+                db_st = _lstat_private_file_at(
+                    dir_fd, self.path.name, self.path.name, allow_readonly=False
+                )
+                expected_db_id = (db_st.st_dev, db_st.st_ino)
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
+                    name = self.path.name + suffix
+                    try:
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    except Fault as exc:
+                        if str(exc) == f'Missing {name}':
+                            continue
+                        raise
+                try:
+                    abs_path = Path(os.path.abspath(self.path))
+                except OSError:
+                    raise Fault(f'Cannot inspect {self.path.name}') from None
+                uri = f'{abs_path.as_uri()}?mode=ro'
+                db = sqlite3.connect(uri, uri=True, timeout=5.0)
+                try:
+                    db.row_factory = sqlite3.Row
+                    _apply_read_pragmas(db)
+                    dir_st_after = validate_private_dir(parent, 'database directory')
+                    if (
+                        dir_st_after.st_dev != dir_st.st_dev
+                        or dir_st_after.st_ino != dir_st.st_ino
+                    ):
+                        raise Fault('database directory changed during open')
+                    after_db_st = _lstat_private_file_at(
+                        dir_fd, self.path.name, self.path.name, allow_readonly=False
+                    )
+                    if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id:
+                        raise Fault(f'{self.path.name} changed during open')
+                    for suffix in _SQLITE_SIDECAR_SUFFIXES:
+                        name = self.path.name + suffix
+                        try:
+                            _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                        except Fault as exc:
+                            if str(exc) == f'Missing {name}':
+                                continue
+                            raise
+                except BaseException:
+                    db.close()
+                    raise
+                return db
+            finally:
+                try:
+                    os.close(dir_fd)
+                except OSError:
+                    pass
+
+        dir_fd, dir_st = _open_private_dir_fd(parent, 'database directory')
+        try:
+            expected_db_id_opt: tuple[int, int] | None = None
+            existed_before: set[str] = set()
+            for suffix in ('', *_SQLITE_SIDECAR_SUFFIXES):
+                name = self.path.name + suffix
+                try:
+                    st = _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                except Fault as exc:
+                    if str(exc) == f'Missing {name}':
+                        continue
+                    raise
+                if suffix == '':
+                    expected_db_id_opt = (st.st_dev, st.st_ino)
+                existed_before.add(name)
+
+            if self.path.name not in existed_before:
+                flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
+                try:
+                    fd = os.open(self.path.name, flags, 0o600, dir_fd=dir_fd)
+                except FileExistsError:
+                    st = _lstat_private_file_at(
+                        dir_fd, self.path.name, self.path.name, allow_readonly=False
+                    )
+                    expected_db_id_opt = (st.st_dev, st.st_ino)
+                    existed_before.add(self.path.name)
+                except OSError:
+                    raise Fault(f'Cannot create {self.path.name}') from None
+                else:
+                    try:
+                        os.fchmod(fd, 0o600)
+                        f_st = os.fstat(fd)
+                        expected_db_id_opt = (f_st.st_dev, f_st.st_ino)
+                    except OSError:
+                        raise Fault(f'Cannot create {self.path.name}') from None
+                    finally:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+
+            assert expected_db_id_opt is not None
+            db = (
+                sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+                if autocommit
+                else sqlite3.connect(self.path, timeout=5.0)
+            )
+            try:
+                db.row_factory = sqlite3.Row
+                _apply_write_pragmas(db)
+                dir_st_after = validate_private_dir(parent, 'database directory')
+                if (
+                    dir_st_after.st_dev != dir_st.st_dev
+                    or dir_st_after.st_ino != dir_st.st_ino
+                ):
+                    raise Fault('database directory changed during open')
+                after_db_st = _lstat_private_file_at(
+                    dir_fd, self.path.name, self.path.name, allow_readonly=False
+                )
+                if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id_opt:
+                    raise Fault(f'{self.path.name} changed during open')
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
+                    name = self.path.name + suffix
+                    try:
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    except Fault as exc:
+                        if str(exc) == f'Missing {name}':
+                            continue
+                        raise
+            except BaseException:
+                db.close()
+                raise
             return db
-        db = sqlite3.connect(self.path, timeout=5.0)
-        db.row_factory = sqlite3.Row
-        _apply_write_pragmas(db)
-        return db
+        finally:
+            try:
+                os.close(dir_fd)
+            except OSError:
+                pass
 
     @contextmanager
     def read_tx(self) -> Iterator[sqlite3.Connection]:
@@ -241,7 +668,7 @@ class Store:
             )
             yield db
 
-    def inspect(self, *, require_private: bool = False) -> dict[str, object]:
+    def inspect(self, *, require_private: bool = True) -> dict[str, object]:
         """Return database health metrics without writing rows, schemas, or leases."""
         empty: dict[str, object] = {
             'exists': False,
@@ -273,17 +700,49 @@ class Store:
                 'queue': {},
                 'unconfirmed': 0,
             }
-        if require_private and ((st.st_mode & 0o177) or st.st_uid != os.geteuid()):
-            return {
-                'exists': True,
-                'wal': False,
-                'integrity': 'insecure_permissions',
-                'scopes': {},
-                'queue': {},
-                'unconfirmed': 0,
-            }
+        if require_private:
+            try:
+                dir_fd, _ = _open_private_dir_fd(self.path.parent, 'database directory')
+                try:
+                    _lstat_private_file_at(
+                        dir_fd, self.path.name, self.path.name, allow_readonly=False
+                    )
+                    for suffix in _SQLITE_SIDECAR_SUFFIXES:
+                        name = self.path.name + suffix
+                        try:
+                            _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                        except Fault as exc:
+                            if str(exc) == f'Missing {name}':
+                                continue
+                            raise
+                finally:
+                    try:
+                        os.close(dir_fd)
+                    except OSError:
+                        pass
+            except (Fault, OSError):
+                return {
+                    'exists': True,
+                    'wal': False,
+                    'integrity': 'insecure_permissions',
+                    'scopes': {},
+                    'queue': {},
+                    'unconfirmed': 0,
+                }
+        else:
+            try:
+                _check_no_symlink_ancestors(self.path.parent, 'database directory')
+            except Fault:
+                return {
+                    'exists': True,
+                    'wal': False,
+                    'integrity': 'invalid_file',
+                    'scopes': {},
+                    'queue': {},
+                    'unconfirmed': 0,
+                }
         try:
-            with closing(self._connect(readonly=True)) as db:
+            with closing(self._connect(readonly=True, require_private=require_private)) as db:
                 wal_row = db.execute('PRAGMA journal_mode').fetchone()
                 wal = wal_row is not None and str(wal_row[0]).lower() == 'wal'
                 check_row = db.execute('PRAGMA quick_check').fetchone()
