@@ -120,7 +120,7 @@ class UrlAndRedirectSafety(unittest.TestCase):
 class TokenCrashSafety(unittest.TestCase):
     def test_token_add_unlinks_file_on_db_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
             db = Store(home / 'mail.db')
             with (
@@ -151,10 +151,10 @@ class Wire(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        home = Path(tmp.name)
+        home = Path(tmp.name).resolve()
         os.chmod(home, 0o700)
         self.home = home
-        self.env = dict(os.environ, MUSE_HOME=tmp.name)
+        self.env = dict(os.environ, MUSE_HOME=str(home))
         self.port, self.peek = _free_ports()
         self.cli(
             'init',
@@ -470,7 +470,7 @@ class Wire(unittest.TestCase):
     def test_doctor_non_mutating_on_missing_db(self) -> None:
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
             cfg = {
                 'public_url': f'http://127.0.0.1:{port}',
@@ -490,7 +490,7 @@ class Wire(unittest.TestCase):
             os.chmod(cfg_path, 0o600)
             proc = subprocess.run(
                 [sys.executable, '-B', 'bridge.py', 'doctor', '--json'],
-                env=dict(os.environ, MUSE_HOME=tmp),
+                env=dict(os.environ, MUSE_HOME=str(home)),
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -514,7 +514,7 @@ class CliHardeningRegressions(unittest.TestCase):
         for bad_secret in bad_secrets:
             port, peek_port = _free_ports()
             with tempfile.TemporaryDirectory() as tmp:
-                home = Path(tmp)
+                home = Path(tmp).resolve()
                 os.chmod(home, 0o700)
                 cfg = {
                     'public_url': f'http://127.0.0.1:{port}',
@@ -532,7 +532,7 @@ class CliHardeningRegressions(unittest.TestCase):
                 cfg_path = home / 'config.json'
                 cfg_path.write_text(json.dumps(cfg), encoding='utf-8')
                 os.chmod(cfg_path, 0o600)
-                env = dict(os.environ, MUSE_HOME=tmp)
+                env = dict(os.environ, MUSE_HOME=str(home))
                 for cmd in ('doctor', 'serve'):
                     proc = subprocess.run(
                         [sys.executable, '-B', 'bridge.py', cmd, '--json'],
@@ -555,9 +555,9 @@ class CliHardeningRegressions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, socket.socket() as blocker:
             blocker.bind(('127.0.0.1', port))
             blocker.listen(1)
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env = dict(os.environ, MUSE_HOME=tmp)
+            env = dict(os.environ, MUSE_HOME=str(home))
             init = subprocess.run(
                 [
                     sys.executable,
@@ -596,9 +596,9 @@ class CliHardeningRegressions(unittest.TestCase):
     def test_probe_handles_missing_config_and_token_cleanly(self) -> None:
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env = dict(os.environ, MUSE_HOME=tmp)
+            env = dict(os.environ, MUSE_HOME=str(home))
             missing_cfg = subprocess.run(
                 [sys.executable, '-B', 'probe.py'],
                 env=env,
@@ -718,9 +718,9 @@ class OutgoingUnconfirmedRetention(unittest.TestCase):
 
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env = dict(os.environ, MUSE_HOME=tmp)
+            env = dict(os.environ, MUSE_HOME=str(home))
             init = subprocess.run(
                 [
                     sys.executable,
@@ -995,7 +995,7 @@ class OutgoingPreacceptanceRejection(unittest.TestCase):
             'peer_token': 'synthetic-peer-token',
         }
         with tempfile.TemporaryDirectory() as tmp:
-            db_path = Path(tmp) / 'mail.db'
+            db_path = Path(tmp).resolve() / 'mail.db'
             db = Store(db_path, days=7)
             for idem, _spec in cases:
                 before = len(seen)
@@ -1181,7 +1181,7 @@ class OutgoingPreacceptanceRejection(unittest.TestCase):
             'peer_token': 'synthetic-peer-token',
         }
         with tempfile.TemporaryDirectory() as tmp:
-            db_path = Path(tmp) / 'mail.db'
+            db_path = Path(tmp).resolve() / 'mail.db'
             db = Store(db_path, days=7)
             for idem, _spec in cases:
                 before = len(seen)
@@ -1303,9 +1303,9 @@ class LoopbackIPv6AndExternalGuardTests(unittest.TestCase):
     def test_ipv6_loopback_serve_healthcheck_probe_and_wildcard_mapping(self) -> None:
         port, peek_port = _free_ports_v6()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env_v6 = dict(os.environ, MUSE_HOME=tmp, MUSE_LISTEN_HOST='::1')
+            env_v6 = dict(os.environ, MUSE_HOME=str(home), MUSE_LISTEN_HOST='::1')
             init = subprocess.run(
                 [
                     sys.executable,
@@ -1369,9 +1369,9 @@ class LoopbackIPv6AndExternalGuardTests(unittest.TestCase):
     def test_wildcard_ipv4_maps_to_loopback_for_healthcheck_and_probe(self) -> None:
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env_v4 = dict(os.environ, MUSE_HOME=tmp, MUSE_LISTEN_HOST='127.0.0.1')
+            env_v4 = dict(os.environ, MUSE_HOME=str(home), MUSE_LISTEN_HOST='127.0.0.1')
             init = subprocess.run(
                 [
                     sys.executable,
@@ -1420,9 +1420,9 @@ class LoopbackIPv6AndExternalGuardTests(unittest.TestCase):
     def test_healthcheck_and_probe_reject_external_hosts_without_sending_credentials(self) -> None:
         port, peek_port = _free_ports()
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
-            env = dict(os.environ, MUSE_HOME=tmp)
+            env = dict(os.environ, MUSE_HOME=str(home))
             init = subprocess.run(
                 [
                     sys.executable,

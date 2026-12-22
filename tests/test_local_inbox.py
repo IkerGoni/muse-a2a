@@ -57,7 +57,7 @@ class LocalInboxUnitTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
+        self.home = Path(tmp.name).resolve()
         os.chmod(self.home, 0o700)
         self.now = 1_700_000_000.0
         self.base_cfg: dict[str, object] = {
@@ -546,7 +546,7 @@ class LocalInboxUnitTests(unittest.TestCase):
 class AsyncEventLoopResponsivenessTests(unittest.TestCase):
     def test_event_loop_not_blocked_by_sqlite_write_lock(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
+            home = Path(tmp).resolve()
             os.chmod(home, 0o700)
             db = Store(home / 'mail.db')
             a2a_tok = 'synthetic-a2a-tok'
@@ -639,7 +639,7 @@ class LocalInboxLoopbackTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
+        self.home = Path(tmp.name).resolve()
         os.chmod(self.home, 0o700)
         self.env = dict(os.environ, MUSE_HOME=str(self.home))
         self.proc: subprocess.Popen[bytes] | None = None
@@ -952,8 +952,8 @@ class LocalInboxLoopbackTests(unittest.TestCase):
             'test_http.py',
         ]
         with tempfile.TemporaryDirectory() as app_dir, tempfile.TemporaryDirectory() as state_dir:
-            app_path = Path(app_dir)
-            state_path = Path(state_dir)
+            app_path = Path(app_dir).resolve()
+            state_path = Path(state_dir).resolve()
             os.chmod(state_path, 0o700)
             for name in subset:
                 shutil.copy2(repo_root / name, app_path / name)

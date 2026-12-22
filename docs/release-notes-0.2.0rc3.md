@@ -5,6 +5,20 @@ Not yet production-proven.
 **License:** [PolyForm Noncommercial License 1.0.0](../LICENSE) (`Copyright 2026 Iker Goni`) —
 source-available, non-OSI.
 
+## Security / Breaking
+
+- **Runtime private-storage enforcement (`core.py`, `bridge.py`, `local_inbox.py`, `probe.py`):**
+  Runtime commands now fail closed unless `MUSE_HOME` and database directories are exact `0700`,
+  owned by the current UID, and neither symlinks nor traversing any symlinked ancestor directory;
+  and config, SQLite database, token, and sidecar files (`-wal`, `-shm`, rollback `-journal`)
+  are regular, non-symlink, non-hardlinked (`st_nlink == 1`) files owned by the current UID with
+  exact `0600` (or `0400` for read-only config/token files).
+  - **Upgrade action if upgrading an existing `MUSE_HOME`:** run `chmod 700` on `<MUSE_HOME>`
+    (and any `local-inbox` / `director-inbox` subdirectory), `chmod 600` on `config.json`,
+    `mail.db*`, `inbox.db*`, and `*.token` files, and resolve `MUSE_HOME` to a canonical path
+    with `realpath` or `cd ... && pwd -P` if it traverses a symlink (for example, macOS
+    `/var -> /private/var`).
+
 ## What Changed Since `0.2.0rc2`
 
 - **Minimal safe Muse CLI integration (`mcp_client.py`, `tests/test_mcp_client.py`):**
@@ -27,9 +41,14 @@ source-available, non-OSI.
   channel).
 - **Public presentation and roadmap (`README.md`, `ROADMAP.md`, `docs/assets/`):**
   Added [ROADMAP.md](../ROADMAP.md) detailing current capabilities, supervised RC2 pilot
-  results, next priorities, and known limitations, alongside light/dark-compatible SVG
-  architecture and pilot diagrams (`docs/assets/hero-flow.svg`,
+  results, next priorities, and known limitations, alongside a mobile-legible refresh of the
+  light/dark-compatible SVG architecture and pilot diagrams (`docs/assets/hero-flow.svg`,
   `docs/assets/pilot-topology.svg`).
+- **macOS symlinked `TMPDIR` compatibility (`demo.py`, `docs/manual-verification.md`, tests):**
+  Resolved temporary directories canonically in `demo.py` and test fixtures and updated the
+  manual verification walkthrough to use `cd "$(mktemp -d)" && pwd -P`, keeping `bridge.py demo`
+  and the test suite passing under symlinked `TMPDIR` (such as macOS `/var -> /private/var`)
+  without weakening `core.py`'s strict no-symlink-ancestor enforcement.
 - **Test helper fix (`tests/test_audit_remediation.py`):** Handled `drop_before` explicitly in
   `_make_scripted_proxy` so the proxy closes the connection cleanly before forwarding rather
   than relying on an unhandled `ValueError` in the handler thread.
@@ -89,10 +108,14 @@ No database schema migration or third-party dependency change is required:
    directory using [docs/installation.md](installation.md#2-source-zip-archive-no-git-required).
 4. Sync the environment (`uv sync --locked --python 3.12`, or `--no-dev` for runtime-only;
    skip `uv` for stdlib client-only usage).
-5. Run `uv run --locked python -B bridge.py doctor --json` against the existing `MUSE_HOME`
+5. Ensure `<MUSE_HOME>` satisfies the new runtime private-storage checks before starting:
+   canonicalize `MUSE_HOME` with `realpath` or `pwd -P` if it traverses a symlink, and enforce
+   `chmod 700` on `<MUSE_HOME>` (and any `local-inbox` subdirectory) and `chmod 600` on
+   `config.json`, `mail.db*`, `inbox.db*`, and `*.token` files.
+6. Run `uv run --locked python -B bridge.py doctor --json` against the existing `MUSE_HOME`
    (existing `config.json`, databases, identities, and tokens are preserved without re-running
    `init`).
-6. Start `bridge.py serve` and verify `bridge.py healthcheck --json`.
+7. Start `bridge.py serve` and verify `bridge.py healthcheck --json`.
 
 See [docs/release-notes-0.2.0rc2.md](release-notes-0.2.0rc2.md) and
 [docs/release-notes-0.2.0rc1.md](release-notes-0.2.0rc1.md) for historical notes.

@@ -165,7 +165,7 @@ def run_demo() -> dict[str, object]:
     home_path: Path | None = None
     summary: dict[str, object]
     with tempfile.TemporaryDirectory(prefix='muse-a2a-demo-') as tmp_dir:
-        home = Path(tmp_dir)
+        home = Path(tmp_dir).resolve()
         home_path = home
         os.chmod(home, 0o700)
         env = dict(os.environ, MUSE_HOME=str(home))

@@ -307,7 +307,7 @@ class _TcpFaultProxy:
 class AuditRemediationIntegrationTests(unittest.TestCase):
     def test_f1_offline_lost_response_three_way_and_concurrent_reconcile(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             muse = _Bridge(base, 'muse', 'hermes')
             hermes = _Bridge(base, 'hermes', 'muse')
@@ -434,7 +434,7 @@ class AuditRemediationIntegrationTests(unittest.TestCase):
 
     def test_f2_sigkill_reply_recovery_and_expired_uncommitted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             muse = _Bridge(base, 'muse', 'hermes', lease=4)
             hermes = _Bridge(base, 'hermes', 'muse', lease=4)
@@ -545,7 +545,7 @@ class AuditRemediationIntegrationTests(unittest.TestCase):
 
     def test_f3_f7_unicode_sizing_413_own_bridge_down_and_large_claim(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             muse = _Bridge(base, 'muse', 'hermes')
             hermes = _Bridge(base, 'hermes', 'muse')
@@ -780,7 +780,7 @@ class AuditRemediationClientTests(unittest.TestCase):
             raise OSError('blocked')
 
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             tok = base / 'tok'
             _write_private(tok, 'synthetic-tok\n')
@@ -984,7 +984,7 @@ class AuditRemediationR2Tests(unittest.TestCase):
         for real_receiver in (False, True):
             with self.subTest(real_receiver=real_receiver):
                 with tempfile.TemporaryDirectory() as tmp:
-                    base = Path(tmp)
+                    base = Path(tmp).resolve()
                     os.chmod(base, 0o700)
                     muse = _Bridge(base, 'muse', 'hermes')
                     hermes = _Bridge(base, 'hermes', 'muse')
@@ -1091,7 +1091,7 @@ class AuditRemediationR2Tests(unittest.TestCase):
 
     def test_m1_multiprocess_serialization_sigkill_and_conflict_wording(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             muse = _Bridge(base, 'muse', 'hermes')
             hermes = _Bridge(base, 'hermes', 'muse')
@@ -1237,7 +1237,7 @@ class AuditRemediationR2Tests(unittest.TestCase):
 
     def test_m2_m3_l1_l2_l5_l6_regressions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             muse = _Bridge(base, 'muse', 'hermes', lease=8)
             hermes = _Bridge(base, 'hermes', 'muse', lease=8)

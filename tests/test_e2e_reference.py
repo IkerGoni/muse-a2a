@@ -175,7 +175,7 @@ class E2EReferenceScenarioTests(unittest.TestCase):
     def test_full_sixteen_step_reference_scenario(self) -> None:
         h_port, h_peek, m_port, m_peek = _pick_four_ports()
         with tempfile.TemporaryDirectory(prefix='muse-a2a-e2e-') as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             os.chmod(base, 0o700)
             home_h = base / 'hermes-home'
             home_m = base / 'muse-home'
