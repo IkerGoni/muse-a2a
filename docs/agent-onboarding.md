@@ -46,7 +46,8 @@ Always track these six stages separately: **installation**, **configuration**, *
 ## 3. Path A: Fresh Setup via Pinned Repository URL
 
 Choose **one** source: this repository (`https://github.com/IkerGoni/muse-a2a`) or a verified
-release ZIP ([Path B](#4-path-b-setup-via-verified-release-zip-no-git-required)). If you can
+release ZIP ([Path B](#4-path-b-setup-via-verified-release-zip-no-git-required)). Use Option B
+if the operator supplied `<ZIP_PATH>`; otherwise use Option A. If you can
 access the repository, you may read it directly to inspect documentation and code — **reading
 the repository is not installing it**. To run code locally, clone and pin to a verified release
 tag or human-confirmed commit. If the repository is not reachable, **ask the human for the

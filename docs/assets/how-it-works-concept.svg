@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 670" width="720" height="670" role="img" aria-labelledby="concept-title concept-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 760" width="600" height="760" role="img" aria-labelledby="concept-title concept-desc">
   <title id="concept-title">Muse A2A Concept: Two Agents, SQLite Mailbox, and Private Wake Check</title>
-  <desc id="concept-desc">A remote A2A peer posts asynchronous text tasks to the Muse A2A API listener on loopback port 8788, backed by SQLite WAL mail.db. A private wake scheduler polls the read-only peek listener on loopback port 18787 and wakes the private MCP agent on a new HMAC marker, which claims and replies via POST /mcp.</desc>
+  <desc id="concept-desc">A remote A2A peer posts asynchronous text tasks to the Muse A2A API listener on loopback port 8788, which also handles MCP and optional outbound sends. Both the API listener and the read-only peek listener on loopback port 18787 share SQLite WAL mail.db. An operator-run wake scheduler such as peek_runner.py polls GET /peek without credentials using hook.py decision logic (signaling wake on non-empty marker change, every 6 hours while non-empty, or after 1 hour of continuous failures), and the private MCP agent claims and replies via POST /mcp.</desc>
   <defs>
     <marker id="c-arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
@@ -14,56 +14,64 @@
   </defs>
 
   <!-- Outer card surface (readable on both GitHub light and dark themes) -->
-  <rect x="2" y="2" width="716" height="666" rx="14" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <rect x="2" y="2" width="596" height="756" rx="14" fill="#0f172a" stroke="#334155" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="360" y="44" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">How the Mailbox Works</text>
-  <text x="360" y="74" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Two agents, one SQLite mailbox, private wake check</text>
+  <text x="300" y="46" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">How the Mailbox Works</text>
+  <text x="300" y="78" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Two agents, one SQLite mailbox, private wake</text>
 
   <!-- Top: Remote A2A Peer -->
-  <rect x="60" y="98" width="600" height="84" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
-  <text x="360" y="134" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700">Remote A2A Peer</text>
-  <text x="360" y="164" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Sends async text tasks &amp; polls replies</text>
+  <rect x="36" y="102" width="528" height="90" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="300" y="138" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="700">Remote A2A Peer</text>
+  <text x="300" y="170" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Submits tasks &amp; polls replies</text>
 
   <!-- Arrow: Peer -> Bridge -->
-  <line x1="360" y1="184" x2="360" y2="244" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#c-arrow-sky)"/>
-  <text x="376" y="221" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">POST /agents/muse</text>
+  <line x1="300" y1="194" x2="300" y2="252" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#c-arrow-sky)"/>
+  <text x="316" y="230" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">POST /agents/muse</text>
 
   <!-- Middle: Muse A2A Mailbox Bridge -->
-  <rect x="60" y="252" width="600" height="170" rx="12" fill="#131c31" stroke="#38bdf8" stroke-width="2"/>
-  <text x="360" y="286" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">MAILBOX BRIDGE · 127.0.0.1</text>
+  <rect x="36" y="260" width="528" height="258" rx="12" fill="#131c31" stroke="#38bdf8" stroke-width="2"/>
+  <text x="300" y="296" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">MAILBOX BRIDGE · 127.0.0.1</text>
 
-  <!-- Inner Left: API Listener -->
-  <rect x="82" y="304" width="268" height="98" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <text x="216" y="342" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">API · :8788</text>
-  <text x="216" y="376" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">mail.db (WAL)</text>
+  <!-- Inner Left: API Listener (owns A2A, MCP, and outbound send) -->
+  <rect x="56" y="314" width="234" height="94" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="173" y="352" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">API · :8788</text>
+  <text x="173" y="386" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">A2A · MCP · out</text>
 
   <!-- Inner Right: Peek Listener -->
-  <rect x="370" y="304" width="268" height="98" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
-  <text x="504" y="342" text-anchor="middle" fill="#fbbf24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Peek · :18787</text>
-  <text x="504" y="376" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">Read-only HMAC</text>
+  <rect x="310" y="314" width="234" height="94" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="427" y="352" text-anchor="middle" fill="#fbbf24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Peek · :18787</text>
+  <text x="427" y="386" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">Read-only HMAC</text>
+
+  <!-- Shared mail.db connectors -->
+  <line x1="173" y1="414" x2="173" y2="434" stroke="#38bdf8" stroke-width="2" marker-start="url(#c-arrow-sky)" marker-end="url(#c-arrow-sky)"/>
+  <line x1="427" y1="414" x2="427" y2="434" stroke="#fbbf24" stroke-width="2" marker-end="url(#c-arrow-amber)"/>
+
+  <!-- Shared mail.db strip serving both API and Peek -->
+  <rect x="56" y="440" width="488" height="58" rx="10" fill="#0c2438" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="300" y="476" text-anchor="middle" fill="#e0f2fe" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">mail.db (SQLite WAL)</text>
 
   <!-- Arrows: Bridge <-> Bottom Row -->
-  <line x1="216" y1="430" x2="216" y2="506" stroke="#34d399" stroke-width="2.5" marker-start="url(#c-arrow-emerald)" marker-end="url(#c-arrow-emerald)"/>
-  <text x="232" y="464" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">POST /mcp</text>
-  <text x="232" y="490" text-anchor="start" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">6 scoped tools</text>
+  <line x1="159" y1="524" x2="159" y2="604" stroke="#34d399" stroke-width="2.5" marker-start="url(#c-arrow-emerald)" marker-end="url(#c-arrow-emerald)"/>
+  <text x="175" y="558" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">POST /mcp</text>
+  <text x="175" y="586" text-anchor="start" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">6 tools</text>
 
-  <line x1="504" y1="430" x2="504" y2="506" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="6,4" marker-start="url(#c-arrow-amber)" marker-end="url(#c-arrow-amber)"/>
-  <text x="520" y="464" text-anchor="start" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">GET /peek</text>
-  <text x="520" y="490" text-anchor="start" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">no credentials</text>
+  <line x1="441" y1="524" x2="441" y2="604" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="6,4" marker-start="url(#c-arrow-amber)" marker-end="url(#c-arrow-amber)"/>
+  <text x="457" y="558" text-anchor="start" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">GET /peek</text>
+  <text x="457" y="586" text-anchor="start" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">no auth</text>
 
   <!-- Bottom Left: Private MCP Agent -->
-  <rect x="60" y="514" width="290" height="126" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
-  <text x="205" y="554" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="700">Private MCP Agent</text>
-  <text x="205" y="586" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Claims &amp; replies</text>
-  <text x="205" y="616" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Optional outbound</text>
+  <rect x="36" y="612" width="246" height="124" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+  <text x="159" y="650" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">MCP Agent</text>
+  <text x="159" y="682" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Claims &amp; replies</text>
+  <text x="159" y="712" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Private runtime</text>
 
   <!-- Arrow: Wake Scheduler -> Private MCP Agent -->
-  <line x1="388" y1="577" x2="358" y2="577" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#c-arrow-amber)"/>
+  <line x1="316" y1="674" x2="290" y2="674" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#c-arrow-amber)"/>
 
-  <!-- Bottom Right: Private Wake Check -->
-  <rect x="390" y="514" width="270" height="126" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
-  <text x="525" y="554" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="700">Private Wake</text>
-  <text x="525" y="586" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">hook.py / runner</text>
-  <text x="525" y="616" text-anchor="middle" fill="#fbbf24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Wakes on new HMAC</text>
+  <!-- Bottom Right: Wake Scheduler -->
+  <rect x="318" y="612" width="246" height="124" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+  <text x="441" y="650" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Wake Scheduler</text>
+  <text x="441" y="682" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">peek_runner.py</text>
+  <text x="441" y="712" text-anchor="middle" fill="#fbbf24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Signals wake</text>
 </svg>

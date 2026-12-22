@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 820" width="720" height="820" role="img" aria-labelledby="trust-title trust-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 896" width="600" height="896" role="img" aria-labelledby="trust-title trust-desc">
   <title id="trust-title">Muse A2A Trust Boundaries and Human Approval Gate</title>
-  <desc id="trust-desc">Three security zones: untrusted external callers (unauthenticated pollers and remote A2A peers sending untrusted task text), loopback bridge endpoints with separate credentials and Origin checks, and the private operator host (0700 directories, 0600 files) where the MCP client workflow enforces the human approval gate before external effects.</desc>
+  <desc id="trust-desc">Three security zones: untrusted external callers (public pollers and remote A2A peers sending untrusted task text), loopback bridge endpoints with separate credentials and Origin checks, and the private operator host (0700 directories, 0600 files) where the MCP client workflow enforces the human approval gate before external effects.</desc>
   <defs>
     <marker id="t-arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
@@ -17,66 +17,66 @@
   </defs>
 
   <!-- Outer card surface -->
-  <rect x="2" y="2" width="716" height="816" rx="14" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <rect x="2" y="2" width="596" height="892" rx="14" fill="#0f172a" stroke="#334155" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="360" y="44" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Trust Boundaries</text>
-  <text x="360" y="74" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Separate credentials per direction · human gate in client</text>
+  <text x="300" y="46" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Trust Boundaries</text>
+  <text x="300" y="78" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Separate credentials · human gate in client</text>
 
   <!-- Zone 1: External & Untrusted Callers -->
-  <rect x="36" y="98" width="648" height="150" rx="12" fill="#1f1420" stroke="#f87171" stroke-width="2" stroke-dasharray="8,5"/>
-  <text x="56" y="130" text-anchor="start" fill="#f87171" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">UNTRUSTED CALLERS</text>
+  <rect x="28" y="102" width="544" height="162" rx="12" fill="#1f1420" stroke="#f87171" stroke-width="2" stroke-dasharray="8,5"/>
+  <text x="48" y="136" text-anchor="start" fill="#f87171" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">UNTRUSTED CALLERS</text>
 
-  <rect x="56" y="146" width="290" height="84" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <text x="201" y="180" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">Unauthenticated Poller</text>
-  <text x="201" y="210" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Card &amp; private peek</text>
+  <rect x="48" y="152" width="244" height="94" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="170" y="188" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Public Poller</text>
+  <text x="170" y="222" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Card &amp; peek</text>
 
-  <rect x="374" y="146" width="290" height="84" rx="10" fill="#1e293b" stroke="#f87171" stroke-width="1.5"/>
-  <text x="519" y="180" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">Remote A2A Peer</text>
-  <text x="519" y="210" text-anchor="middle" fill="#fca5a5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">a2a token · untrusted</text>
+  <rect x="308" y="152" width="244" height="94" rx="10" fill="#1e293b" stroke="#f87171" stroke-width="1.5"/>
+  <text x="430" y="188" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Remote Peer</text>
+  <text x="430" y="222" text-anchor="middle" fill="#fca5a5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">a2a · untrusted</text>
 
   <!-- Boundary Arrows: Zone 1 -> Zone 2 -->
-  <line x1="201" y1="250" x2="201" y2="306" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#t-arrow-slate)"/>
-  <text x="216" y="286" text-anchor="start" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">GET</text>
+  <line x1="150" y1="266" x2="150" y2="324" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#t-arrow-slate)"/>
+  <text x="166" y="302" text-anchor="start" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">GET</text>
 
-  <line x1="519" y1="250" x2="519" y2="306" stroke="#f87171" stroke-width="2.5" marker-end="url(#t-arrow-rose)"/>
-  <text x="534" y="286" text-anchor="start" fill="#fca5a5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">untrusted text</text>
+  <line x1="410" y1="266" x2="410" y2="324" stroke="#f87171" stroke-width="2.5" marker-end="url(#t-arrow-rose)"/>
+  <text x="426" y="302" text-anchor="start" fill="#fca5a5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">untrusted text</text>
 
-  <!-- Zone 2: Bridge Listeners -->
-  <rect x="36" y="314" width="648" height="202" rx="12" fill="#131c31" stroke="#38bdf8" stroke-width="2"/>
-  <text x="56" y="346" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">BRIDGE ENDPOINTS · LOOPBACK BY DEFAULT</text>
+  <!-- Zone 2: Bridge Endpoints -->
+  <rect x="28" y="332" width="544" height="218" rx="12" fill="#131c31" stroke="#38bdf8" stroke-width="2"/>
+  <text x="48" y="366" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">BRIDGE · LOOPBACK BY DEFAULT</text>
 
-  <rect x="56" y="362" width="290" height="62" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <text x="201" y="400" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">GET /peek · card</text>
+  <rect x="48" y="382" width="244" height="64" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="170" y="421" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">GET /peek · card</text>
 
-  <rect x="374" y="362" width="290" height="62" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="519" y="400" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">POST /agents/muse</text>
+  <rect x="308" y="382" width="244" height="64" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="430" y="421" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">POST /agents/*</text>
 
-  <rect x="56" y="438" width="608" height="62" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
-  <text x="360" y="476" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="19" font-weight="600">POST /mcp · Origin + mcp token</text>
+  <rect x="48" y="464" width="504" height="66" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
+  <text x="300" y="504" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">POST /mcp · Origin + mcp token</text>
 
   <!-- Boundary Arrows: Zone 2 <-> Zone 3 -->
-  <line x1="201" y1="522" x2="201" y2="574" stroke="#34d399" stroke-width="2.5" marker-start="url(#t-arrow-emerald)" marker-end="url(#t-arrow-emerald)"/>
-  <text x="216" y="555" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">6 MCP tools</text>
+  <line x1="150" y1="556" x2="150" y2="610" stroke="#34d399" stroke-width="2.5" marker-start="url(#t-arrow-emerald)" marker-end="url(#t-arrow-emerald)"/>
+  <text x="166" y="590" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">6 MCP tools</text>
 
-  <line x1="519" y1="522" x2="519" y2="574" stroke="#38bdf8" stroke-width="2.5" marker-start="url(#t-arrow-sky)" marker-end="url(#t-arrow-sky)"/>
-  <text x="534" y="555" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">SQLite / peer</text>
+  <line x1="410" y1="556" x2="410" y2="610" stroke="#38bdf8" stroke-width="2.5" marker-start="url(#t-arrow-sky)" marker-end="url(#t-arrow-sky)"/>
+  <text x="426" y="590" text-anchor="start" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">DB / peer</text>
 
   <!-- Zone 3: Private Operator Host -->
-  <rect x="36" y="582" width="648" height="208" rx="12" fill="#0f231e" stroke="#34d399" stroke-width="2"/>
-  <text x="56" y="614" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">PRIVATE HOST · 0700 DIRS / 0600 FILES</text>
+  <rect x="28" y="618" width="544" height="252" rx="12" fill="#0f231e" stroke="#34d399" stroke-width="2"/>
+  <text x="48" y="652" text-anchor="start" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">PRIVATE HOST · 0700 / 0600</text>
 
   <!-- Left: MCP Client + Human Approval Gate -->
-  <rect x="56" y="630" width="314" height="142" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="2.5"/>
-  <text x="213" y="664" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">MCP Agent Workflow</text>
-  <rect x="74" y="678" width="278" height="36" rx="18" fill="#451a03" stroke="#fbbf24" stroke-width="1.5"/>
-  <text x="213" y="702" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">HUMAN APPROVAL GATE</text>
-  <text x="213" y="750" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Enforced in client, not bridge</text>
+  <rect x="48" y="668" width="246" height="182" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="2.5"/>
+  <text x="171" y="706" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">MCP Agent</text>
+  <rect x="68" y="724" width="206" height="54" rx="27" fill="#451a03" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="171" y="758" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="700">HUMAN GATE</text>
+  <text x="171" y="818" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">Enforced in client</text>
 
   <!-- Right: Private State & Outbound -->
-  <rect x="388" y="630" width="276" height="142" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <text x="526" y="664" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">State &amp; Outbound</text>
-  <text x="526" y="698" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">mail.db (hashes)</text>
-  <text x="526" y="728" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">local-inbox/inbox.db</text>
-  <text x="526" y="758" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">peer_url + peer.token</text>
+  <rect x="310" y="668" width="242" height="182" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="431" y="706" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">State &amp; Outbound</text>
+  <text x="431" y="746" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">mail.db (hashes)</text>
+  <text x="431" y="782" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">local-inbox</text>
+  <text x="431" y="818" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18">peer_url + token</text>
 </svg>

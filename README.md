@@ -90,7 +90,7 @@ For remote Muse access (docs/topologies.md Topology C), expose POST /mcp ONLY ov
 ### 2. Muse setting up from the repository or release ZIP
 
 ```text
-Set up Muse A2A using ONE source only:
+Set up Muse A2A using ONE source only (use Option B if I filled in <ZIP_PATH>; otherwise use Option A):
 - Option A (repository): https://github.com/IkerGoni/muse-a2a — read it directly if reachable (reading the repository is not installing it). To run code locally, clone and pin to a verified release tag or human-confirmed commit. If the repository is not reachable, ask me for the release ZIP instead of guessing.
 - Option B (release ZIP, no Git required): <ZIP_PATH> — before extracting into a fresh 0700 destination (never overwrite existing state), verify an independently supplied SHA-256 digest and validate every ZIP entry using docs/installation.md.
 
@@ -125,7 +125,7 @@ Muse A2A separates remote A2A submission, credential-free wake checks, and priva
 ![Muse A2A concept diagram showing a remote A2A peer, loopback API and peek listeners backed by SQLite WAL mail.db, a private MCP agent, and a private wake check](docs/assets/how-it-works-concept.svg)
 
 - **API listener (`127.0.0.1:8788`):** Accepts inbound A2A tasks on `POST /agents/muse` and serves the private MCP agent on `POST /mcp` (`6` scoped tools), backed by `mail.db` (SQLite WAL).
-- **Private wake check (`127.0.0.1:18787`):** A local scheduler (`hook.py` or `peek_runner.py`) polls `GET /peek/muse` read-only against `mail.db` with no credentials and wakes the private MCP agent only when the HMAC marker changes.
+- **Private wake check (`127.0.0.1:18787`):** An operator-run scheduler polls `GET /peek/muse` without credentials (for example with `peek_runner.py`, which uses the `hook.py` decision logic). It signals a wake when a non-empty marker changes, every `6h` while the queue stays non-empty, or after `1h` of continuous failures (at most once every `24h`).
 - **Optional outbound paths:** The API listener can also write opt-in one-way tasks to `local-inbox/inbox.db` (`local_inbox`) or forward optional outbound A2A RPC calls to a configured peer (`peer_url`).
 
 ### 2. Trust Boundaries
@@ -135,8 +135,8 @@ Every direction uses distinct credentials, strict permission checks, and explici
 ![Muse A2A trust boundaries diagram separating untrusted external callers, loopback bridge endpoints, and the private operator host with the client-side human approval gate](docs/assets/how-it-works-trust.svg)
 
 - **Untrusted callers:** Unauthenticated pollers can reach `GET /agents/muse/.well-known/agent-card.json` (public metadata) and private `GET /peek/muse` (HMAC or `empty` only). Remote peers authenticate with an `a2a` token to `POST /agents/muse` (sender-isolated) and submit untrusted task text.
-- **Bridge endpoints (loopback by default):** `POST /mcp` enforces `Origin` checks and `mcp`-scoped Bearer tokens. The bridge validates protocol framing and credentials only — it never approves actions.
-- **Private operator host (`0700` dirs, `0600` files):** The **MCP agent workflow** enforces the human approval gate before acting on untrusted text. `mail.db` stores SHA-256 token hashes and the queue; opt-in `local-inbox/inbox.db` runs in-process (`effects="none"` text only); optional outbound `peer_url` uses HTTPS with redirects disabled and a separate `peer.token`.
+- **Bridge endpoints (loopback by default):** `POST /mcp` enforces `Origin` checks and `mcp`-scoped Bearer tokens. The bridge enforces protocol, credential, and queue rules; it never approves actions.
+- **Private operator host (`0700` dirs, `0600` files):** The **MCP agent workflow** enforces the human approval gate before acting on untrusted text. `mail.db` stores SHA-256 token hashes and the queue; opt-in `local-inbox/inbox.db` runs in-process (`effects="none"` text only); optional outbound `peer_url` accepts HTTPS or loopback HTTP (`127.0.0.1` / `::1`) with redirects disabled and a separate `peer.token`.
 
 ### 3. Task Lifecycle
 

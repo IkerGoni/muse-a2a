@@ -699,6 +699,10 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
         self.assertIn('topology c', text_blocks[0].lower())
         self.assertIn('https://github.com/IkerGoni/muse-a2a', text_blocks[1])
         self.assertIn('one source', text_blocks[1].lower())
+        self.assertIn(
+            'use option b if i filled in <zip_path>; otherwise use option a',
+            text_blocks[1].lower(),
+        )
         self.assertIn('reading the repository is not installing it', text_blocks[1].lower())
         self.assertIn('ask me for the release zip', text_blocks[1].lower())
         self.assertIn('zip', text_blocks[1].lower())
