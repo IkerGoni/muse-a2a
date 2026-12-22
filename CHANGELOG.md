@@ -7,7 +7,7 @@ This project follows PEP 440 / semantic-style versioning.
 
 ### Added
 - Optional keyword-only `surrogate_provider` entry point on `mcp_client.main(..., surrogate_provider=...)` so thin fixed platform adapters reuse 100% of the official CLI, exit codes, fail-closed `env-proxy` checks, and state guards without duplicating dispatch or loading arbitrary dynamic plugins (`mcp_client.py`, `tests/test_mcp_client.py`).
-- Public engineering roadmap (`ROADMAP.md`), light/dark-compatible technical architecture and pilot SVG diagrams (`docs/assets/hero-flow.svg`, `docs/assets/pilot-topology.svg`), README launch presentation refinements, and out-of-band checksum verification guidance.
+- Public engineering roadmap (`ROADMAP.md`), light/dark-compatible technical architecture, How It Works, and pilot SVG diagrams (`docs/assets/hero-flow.svg`, `docs/assets/how-it-works-concept.svg`, `docs/assets/how-it-works-trust.svg`, `docs/assets/how-it-works-lifecycle.svg`, `docs/assets/pilot-topology.svg`), README launch presentation refinements (updated opening line, static How It Works visuals replacing Mermaid, and dual-source repository/ZIP setup prompt 2), and out-of-band checksum verification guidance.
 - Release notes for `0.2.0rc3` (`docs/release-notes-0.2.0rc3.md`) and a step-by-step Topology C walkthrough in `docs/topologies.md`.
 
 ### Fixed

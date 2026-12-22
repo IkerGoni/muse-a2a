@@ -1,4 +1,4 @@
-Agents: read [AGENTS.md](AGENTS.md) before installation or use.
+**Built with AI agents, designed to be set up by yours.** Agents: start with [AGENTS.md](AGENTS.md). Inspect, propose, and wait for human approval before changing anything.
 
 # Muse A2A
 
@@ -87,13 +87,16 @@ Ask only for missing inputs. Propose the isolated 0700 directory, non-conflictin
 For remote Muse access (docs/topologies.md Topology C), expose POST /mcp ONLY over HTTPS :443 — never GET /mcp, /agents/*, the full API port, or either agent runtime. Run unittest and bridge.py demo before use, and never print secrets, leases, or task bodies.
 ```
 
-### 2. Muse receiving the release ZIP (no Git)
+### 2. Muse setting up from the repository or release ZIP
 
 ```text
-Set up Muse A2A from the local release archive <ZIP_PATH> (no Git required). Read AGENTS.md, docs/agent-onboarding.md, and docs/muse-integration.md first.
-Inspect your capabilities: if you are connector-only or lack persistent local hosting, stop with a non-secret handoff requiring a persistent bridge host, POST-only HTTPS :443 DNS /mcp endpoint (matching public_url and Origin), secure out-of-band Bearer or surrogate setup via Muse's safe connector form, explicit approval before config edits, and the 6-tool allowlist.
-Before extracting, verify an independently supplied SHA-256 digest and validate every ZIP entry using docs/installation.md into a fresh 0700 destination (never overwrite existing state).
-Use the included stdlib mcp_client.py (Python 3.11+ stdlib only, no uv/bridge required; reuse mcp_client.main(surrogate_provider=...) via a thin fixed provider adapter if needed) and optional dry-run peek_runner.py instead of writing a custom MCP client. Never print secrets, surrogates, leases, or task bodies.
+Set up Muse A2A using ONE source only:
+- Option A (repository): https://github.com/IkerGoni/muse-a2a — read it directly if reachable (reading the repository is not installing it). To run code locally, clone and pin to a verified release tag or human-confirmed commit. If the repository is not reachable, ask me for the release ZIP instead of guessing.
+- Option B (release ZIP, no Git required): <ZIP_PATH> — before extracting into a fresh 0700 destination (never overwrite existing state), verify an independently supplied SHA-256 digest and validate every ZIP entry using docs/installation.md.
+
+Read AGENTS.md, docs/agent-onboarding.md, and docs/muse-integration.md first.
+For both options, inspect your capabilities before proposing or running commands: if you are connector-only or lack persistent local hosting, stop with a non-secret handoff requiring a persistent bridge host, POST-only HTTPS :443 DNS /mcp endpoint (matching public_url and Origin), secure out-of-band Bearer or surrogate setup via Muse's safe connector form, explicit human approval before any config edits, and the exact 6-tool allowlist (inbox_list, inbox_claim, inbox_release, inbox_reply, send_message, get_task).
+If you can run Python 3.11+ locally without native MCP registration, use the included stdlib mcp_client.py (no uv or bridge required; reuse mcp_client.main(surrogate_provider=...) via a thin fixed provider adapter if needed) and optional dry-run peek_runner.py instead of writing a custom MCP client. Never print secrets, tokens, surrogates, leases, or task bodies.
 ```
 
 ### 3. Supervised two-way communication test
@@ -119,70 +122,30 @@ Report missing dependencies, permission issues (not 0700/0600), unconfirmed outb
 
 Muse A2A separates remote A2A submission, credential-free wake checks, and private MCP consumption across two loopback listeners backed by SQLite WAL storage (shown with default mailbox `muse` and default ports).
 
-```mermaid
-flowchart TD
-  Peer["Remote A2A Peer"] -->|"POST /agents/muse"| API["API Listener (127.0.0.1:8788)"]
-  Hook["Scheduler (hook.py)"] -->|"GET /peek/muse"| Peek["Peek Listener (127.0.0.1:18787)"]
-  Hook -.->|"wake on new HMAC"| Agent["Private MCP Agent"]
-  Agent -->|"POST /mcp (6 tools)"| API
-  API --> MailDB["mail.db (SQLite WAL)"]
-  Peek -->|"read-only check"| MailDB
-  API -.->|"opt-in local_inbox"| LocalDB["local-inbox/inbox.db"]
-  API -.->|"optional outbound RPC"| OutPeer["Configured Peer (peer_url)"]
-```
+![Muse A2A concept diagram showing a remote A2A peer, loopback API and peek listeners backed by SQLite WAL mail.db, a private MCP agent, and a private wake check](docs/assets/how-it-works-concept.svg)
+
+- **API listener (`127.0.0.1:8788`):** Accepts inbound A2A tasks on `POST /agents/muse` and serves the private MCP agent on `POST /mcp` (`6` scoped tools), backed by `mail.db` (SQLite WAL).
+- **Private wake check (`127.0.0.1:18787`):** A local scheduler (`hook.py` or `peek_runner.py`) polls `GET /peek/muse` read-only against `mail.db` with no credentials and wakes the private MCP agent only when the HMAC marker changes.
+- **Optional outbound paths:** The API listener can also write opt-in one-way tasks to `local-inbox/inbox.db` (`local_inbox`) or forward optional outbound A2A RPC calls to a configured peer (`peer_url`).
 
 ### 2. Trust Boundaries
 
-Every direction uses distinct credentials, strict permission checks, and explicit untrusted-data boundaries. Muse A2A transports text only; human approval for external effects happens in the MCP client before acting.
+Every direction uses distinct credentials, strict permission checks, and explicit untrusted-data boundaries. Muse A2A transports text only; the human approval gate for external effects is enforced by the MCP client/agent workflow, not by the bridge.
 
-```mermaid
-flowchart TD
-  subgraph External["External and Untrusted Callers"]
-    Public["Unauthenticated Poller"]
-    Remote["Remote Peer (a2a token)"]
-  end
+![Muse A2A trust boundaries diagram separating untrusted external callers, loopback bridge endpoints, and the private operator host with the client-side human approval gate](docs/assets/how-it-works-trust.svg)
 
-  subgraph Bridge["Muse A2A Listeners (Loopback by Default)"]
-    PeekEP["GET /peek/muse (HMAC or empty only)"]
-    CardEP["GET agent-card.json (public metadata)"]
-    A2AEP["POST /agents/muse (sender-isolated)"]
-    MCPEP["POST /mcp (Origin + mcp token)"]
-  end
-
-  subgraph Host["Private Operator Host (0700 dirs, 0600 files)"]
-    Client["MCP Agent + Human Approval Gate"]
-    Mail["mail.db (SHA-256 token hashes + queue)"]
-    Local["local-inbox/inbox.db (in-process, effects=none)"]
-    PeerOut["Outbound peer_url (separate peer.token)"]
-  end
-
-  Public --> PeekEP
-  Public --> CardEP
-  Remote -->|"untrusted task text"| A2AEP
-  Client -->|"6 scoped MCP tools"| MCPEP
-  PeekEP --> Mail
-  A2AEP --> Mail
-  MCPEP --> Mail
-  MCPEP -.->|"effects=none text"| Local
-  MCPEP -.->|"HTTPS, no redirects"| PeerOut
-```
+- **Untrusted callers:** Unauthenticated pollers can reach `GET /agents/muse/.well-known/agent-card.json` (public metadata) and private `GET /peek/muse` (HMAC or `empty` only). Remote peers authenticate with an `a2a` token to `POST /agents/muse` (sender-isolated) and submit untrusted task text.
+- **Bridge endpoints (loopback by default):** `POST /mcp` enforces `Origin` checks and `mcp`-scoped Bearer tokens. The bridge validates protocol framing and credentials only — it never approves actions.
+- **Private operator host (`0700` dirs, `0600` files):** The **MCP agent workflow** enforces the human approval gate before acting on untrusted text. `mail.db` stores SHA-256 token hashes and the queue; opt-in `local-inbox/inbox.db` runs in-process (`effects="none"` text only); optional outbound `peer_url` uses HTTPS with redirects disabled and a separate `peer.token`.
 
 ### 3. Task Lifecycle
 
 Inbound A2A tasks follow an at-least-once lease lifecycle in `mail.db` (`600s` default lease, `5` lease expiries to `dead`, `7` days default retention):
 
-```mermaid
-flowchart TD
-  Submit(["A2A SendMessage"]) --> Pending["pending (TASK_STATE_SUBMITTED)"]
-  Pending -->|"inbox_claim (600s lease)"| Claimed["claimed (TASK_STATE_WORKING)"]
-  Claimed -->|"inbox_release"| Pending
-  Claimed -->|"lease expired (under 5x)"| Pending
-  Claimed -->|"5th lease expiry"| Dead["dead (TASK_STATE_FAILED)"]
-  Claimed -->|"inbox_reply + key"| Done["done (TASK_STATE_COMPLETED)"]
-  Done -->|"after retention_days (7d)"| Expired(["Purged on write tx"])
-  Dead -->|"after retention_days (7d)"| Expired
-```
+![Muse A2A inbound task lifecycle diagram with pending, claimed, and done on the main path and release, lease expiry, and dead on secondary paths](docs/assets/how-it-works-lifecycle.svg)
 
+- **Main path (`mail.db`):** `A2A SendMessage` queues a task as `pending` (`TASK_STATE_SUBMITTED`); `inbox_claim` acquires a `600s` default lease (`claimed` / `TASK_STATE_WORKING`); `inbox_reply` with an idempotency key completes it as `done` (`TASK_STATE_COMPLETED`).
+- **Secondary & retention paths:** `inbox_release` or a lease expiry under `5` times returns a claimed task to `pending`; the `5th` lease expiry marks it `dead` (`TASK_STATE_FAILED`). Both `done` and `dead` tasks are purged on a write transaction after `retention_days` (`7d` default).
 - **Outbound remote (`send_message` → `peer`):** Reserves `(actor, idempotencykey)` before calling `peer_url`. Definitive pre-acceptance rejections (`HTTP 401`/`403` or strict JSON-RPC `-32600`/`-32601`/`-32602`) release the reservation; ambiguous failures keep `result IS NULL` (metadata and SHA-256 fingerprint only, exempt from `retention_days`) until manually reconciled.
 - **Opt-in local inbox (`send_message` → `local`):** One-way durable persistence (`effects="none"` text only); items remain `TASK_STATE_SUBMITTED` in `local-inbox/inbox.db` (`30` days default retention) until expired and compacted with `local_inbox.py prune`.
 

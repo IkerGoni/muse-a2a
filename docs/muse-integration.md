@@ -196,7 +196,7 @@ arbitrary plugins / dynamic untrusted modules:
 import sys
 from pathlib import Path
 
-# Point to your verified extracted muse-a2a-<version> directory
+# Point to your pinned clone or verified extracted muse-a2a-<version> directory
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'muse-a2a-0.2.0rc3'))
 import mcp_client
 

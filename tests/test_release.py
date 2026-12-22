@@ -245,6 +245,9 @@ class TestGitIgnore(unittest.TestCase):
             'docs/agent-onboarding.md',
             'docs/architecture.md',
             'docs/assets/hero-flow.svg',
+            'docs/assets/how-it-works-concept.svg',
+            'docs/assets/how-it-works-lifecycle.svg',
+            'docs/assets/how-it-works-trust.svg',
             'docs/assets/pilot-topology.svg',
             'docs/manual-verification.md',
             'hook.py',
@@ -328,6 +331,9 @@ class TestDockerAndCompose(unittest.TestCase):
             'tests/test_release.py',
             'ROADMAP.md',
             'docs/assets/hero-flow.svg',
+            'docs/assets/how-it-works-concept.svg',
+            'docs/assets/how-it-works-lifecycle.svg',
+            'docs/assets/how-it-works-trust.svg',
             'docs/assets/pilot-topology.svg',
             'docs/security.md',
             'docs/manual-verification.md',
@@ -457,10 +463,67 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
         self.assertIn('ROADMAP.md', readme)
 
         mermaid_blocks = re.findall(r'```mermaid\n(.*?)```', readme, re.DOTALL)
-        self.assertEqual(len(mermaid_blocks), 3)
-        for block in mermaid_blocks:
-            self.assertTrue(block.strip().startswith('flowchart TD'))
-            self.assertIsNone(re.search(r'<[A-Za-z/][^>]*>', block))
+        self.assertEqual(len(mermaid_blocks), 0)
+
+        how_it_works_svgs = (
+            'docs/assets/how-it-works-concept.svg',
+            'docs/assets/how-it-works-trust.svg',
+            'docs/assets/how-it-works-lifecycle.svg',
+        )
+        forbidden_svg_tags = {
+            'script',
+            'foreignobject',
+            'animate',
+            'animatetransform',
+            'animatemotion',
+            'set',
+        }
+        for svg_rel in how_it_works_svgs:
+            embed_match = re.search(
+                r'!\[([^\]]+)\]\(' + re.escape(svg_rel) + r'\)',
+                readme,
+            )
+            self.assertIsNotNone(embed_match, f'Missing Markdown embed for {svg_rel}')
+            assert embed_match is not None
+            self.assertGreaterEqual(len(embed_match.group(1).strip()), 20, svg_rel)
+
+            svg_path = ROOT / svg_rel
+            self.assertTrue(svg_path.is_file(), svg_rel)
+            svg_raw = svg_path.read_text(encoding='utf-8')
+            svg_root = ET.fromstring(svg_raw)
+            self.assertTrue(svg_root.tag.endswith('svg'), svg_rel)
+
+            titles = [
+                (elem.text or '').strip()
+                for elem in svg_root.iter()
+                if elem.tag.split('}')[-1].lower() == 'title'
+            ]
+            descs = [
+                (elem.text or '').strip()
+                for elem in svg_root.iter()
+                if elem.tag.split('}')[-1].lower() == 'desc'
+            ]
+            self.assertTrue(any(titles), f'Missing <title> in {svg_rel}')
+            self.assertTrue(any(descs), f'Missing <desc> in {svg_rel}')
+
+            for elem in svg_root.iter():
+                local_tag = elem.tag.split('}')[-1].lower()
+                self.assertNotIn(local_tag, forbidden_svg_tags, (svg_rel, local_tag))
+                for attr_name, attr_val in elem.attrib.items():
+                    local_attr = attr_name.split('}')[-1].lower()
+                    self.assertFalse(local_attr.startswith('on'), (svg_rel, attr_name))
+                    self.assertNotEqual(local_attr, 'href', (svg_rel, attr_name))
+                    self.assertNotIn('javascript:', attr_val.lower(), (svg_rel, attr_val))
+
+            without_xmlns = svg_raw.replace('http://www.w3.org/2000/svg', '')
+            self.assertIsNone(
+                re.search(
+                    r'(?:https?://|@import|url\s*\(\s*[\'"]?https?:|xlink:href)',
+                    without_xmlns,
+                    re.IGNORECASE,
+                ),
+                f'External reference found in {svg_rel}',
+            )
 
         bash_blocks = re.findall(r'```bash\n(.*?)```', readme, re.DOTALL)
         self.assertTrue(bash_blocks)
@@ -621,14 +684,26 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
 
     def test_agent_first_onboarding_docs_and_readme_prompts(self) -> None:
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertEqual(
+            readme.splitlines()[0],
+            '**Built with AI agents, designed to be set up by yours.** Agents: start with '
+            '[AGENTS.md](AGENTS.md). Inspect, propose, and wait for human approval before '
+            'changing anything.',
+        )
         self.assertIn('(#let-your-ai-agent-set-it-up)', readme)
         self.assertIn('## Let your AI agent set it up', readme)
+        self.assertIn('### 2. Muse setting up from the repository or release ZIP', readme)
         self.assertIn('docs/agent-onboarding.md', readme)
         text_blocks = re.findall(r'```text\n(.*?)```', readme, re.DOTALL)
         self.assertEqual(len(text_blocks), 4)
         self.assertIn('topology c', text_blocks[0].lower())
+        self.assertIn('https://github.com/IkerGoni/muse-a2a', text_blocks[1])
+        self.assertIn('one source', text_blocks[1].lower())
+        self.assertIn('reading the repository is not installing it', text_blocks[1].lower())
+        self.assertIn('ask me for the release zip', text_blocks[1].lower())
         self.assertIn('zip', text_blocks[1].lower())
         self.assertIn('no git', text_blocks[1].lower())
+        self.assertIn('sha-256', text_blocks[1].lower())
         self.assertIn('mcp_client.py', text_blocks[1])
         self.assertIn('effects="none"', text_blocks[2])
         self.assertIn('pause for human approval of exact synthetic task_ids', text_blocks[2])
@@ -727,6 +802,9 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
                     'muse-a2a-0.2.0rc3/LICENSE',
                     'muse-a2a-0.2.0rc3/ROADMAP.md',
                     'muse-a2a-0.2.0rc3/docs/assets/hero-flow.svg',
+                    'muse-a2a-0.2.0rc3/docs/assets/how-it-works-concept.svg',
+                    'muse-a2a-0.2.0rc3/docs/assets/how-it-works-lifecycle.svg',
+                    'muse-a2a-0.2.0rc3/docs/assets/how-it-works-trust.svg',
                     'muse-a2a-0.2.0rc3/docs/assets/pilot-topology.svg',
                     'muse-a2a-0.2.0rc3/mcp_client.py',
                     'muse-a2a-0.2.0rc3/peek_runner.py',
