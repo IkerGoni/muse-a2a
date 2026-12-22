@@ -3,10 +3,11 @@
 All notable changes to Muse A2A are documented in this file.
 This project follows PEP 440 / semantic-style versioning.
 
-## [0.2.0rc3] - Unreleased
+## [0.2.0rc3] - 2026-12-22 (Prerelease Candidate)
 
 ### Added
 - Optional keyword-only `surrogate_provider` entry point on `mcp_client.main(..., surrogate_provider=...)` so thin fixed platform adapters reuse 100% of the official CLI, exit codes, fail-closed `env-proxy` checks, and state guards without duplicating dispatch or loading arbitrary dynamic plugins (`mcp_client.py`, `tests/test_mcp_client.py`).
+- Public engineering roadmap (`ROADMAP.md`), light/dark-compatible technical architecture and pilot SVG diagrams (`docs/assets/hero-flow.svg`, `docs/assets/pilot-topology.svg`), README launch presentation refinements, and out-of-band checksum verification guidance.
 - Release notes for `0.2.0rc3` (`docs/release-notes-0.2.0rc3.md`) and a step-by-step Topology C walkthrough in `docs/topologies.md`.
 
 ### Fixed
@@ -16,7 +17,7 @@ This project follows PEP 440 / semantic-style versioning.
 - Updated English release docs (`README.md`, `AGENTS.md`, `docs/agent-onboarding.md`, `docs/muse-integration.md`, `docs/topologies.md`, `docs/installation.md`, `docs/deployment.md`, `docs/protocol.md`, `docs/troubleshooting.md`, `docs/local-inbox.md`, `docs/security.md`, `SECURITY.md`) to clarify exact `task_id` human-approval pauses (removing fixed 60s total caps across human pauses), minimized receipts in `client-state.db`, never releasing uncertain replies, N1/N2/N5 timeout caveats, macOS Python 3.11+ / `zsh` quoting notes, independent SHA-256 verification before extraction, stdlib client vs. bridge runtime profiles, native Hermes six-tool allowlist, POST-only HTTPS `/mcp`, Muse safe connector registration form, manual `get_task` vs. `/peek`, keeping `/peek` private, fail-closed external wake adapters (malformed/empty output must never wake), and honest verification scope (RC2 supervised synthetic `effects="none"` both directions reported with noted missing cross-side observation on Muse-side `get_task` read and untested live `inbox_release`; no automated wake, production, `launchd`, or live RC3 claim).
 - Bumped package/client/service version strings to `0.2.0rc3` across `pyproject.toml`, `uv.lock` (package version only), `server.py`, `peer.py`, `mcp_client.py`, `peek_runner.py`, `demo.py`, `test_http.py`, `muse-a2a.service`, `.github/ISSUE_TEMPLATE/bug_report.md`, `scripts/extract_release_zip.py`, `scripts/build_release_zip.py`, and tests.
 
-## [0.2.0rc2] - Unreleased
+## [0.2.0rc2] - 2026-12-22 (Supervised Pilot Candidate)
 
 ### Added
 - Optional lightweight stdlib MCP Streamable HTTP (`2025-11-25`) client (`mcp_client.py`) covering the exact six existing business tools, JSON and SSE responses, `Mcp-Session-Id`, strict timeouts and response caps, redirect refusal, separate `token_file` (`ProxyHandler({})`) and `surrogate` (`ProxyHandler()`, HTTPS DNS port `443` only) authorization boundaries, private WAL lease/reply/outbound guards, and reconciliation (`--reconcile`).
@@ -40,7 +41,7 @@ This project follows PEP 440 / semantic-style versioning.
 - Updated `AGENTS.md`, `README.md` (four copyable prompts including troubleshooting), `docs/installation.md` (canonical ZIP procedure, minimal `uv` bootstrap, Python download note, client-only vs runtime-only vs dev profiles), `docs/agent-onboarding.md`, `SECURITY.md` (8-step safe credential recovery runbook), `docs/security.md`, `docs/deployment.md`, `docs/configuration.md`, `docs/protocol.md`, `docs/architecture.md`, `docs/troubleshooting.md`, `docs/local-inbox.md`, `pyproject.toml`, `uv.lock` (package version only), `server.py`, `demo.py`, and `muse-a2a.service` to `0.2.0rc2`.
 - Added `mcp_client.py` and `peek_runner.py` to `Dockerfile` and `.dockerignore` (preserving exact 1-for-1 allowlist sync) and expanded `RELEASE_MANIFEST` in `scripts/build_release_zip.py`.
 
-## [0.2.0rc1] - Unreleased
+## [0.2.0rc1] - 2026-12-21 (Internal Preview Candidate)
 
 ### Added
 - Generic opt-in persistent local inbox (`local_inbox.py`) backed by a separate private SQLite WAL store, with backwards-compatible `director_inbox.py` wrapper and legacy configuration/database migration support.

@@ -40,9 +40,11 @@ Use a dedicated virtual environment inside the checkout (`.venv` created by `uv 
 
 ## 2. Source ZIP Archive (No Git Required)
 
-This is the **single canonical verification and extraction procedure** for Muse A2A release archives. It works on Linux and macOS using pure Python 3.11+ (no external `unzip` required), stops before extraction on any error, **requires an independently supplied/confirmed SHA-256 digest (`EXPECTED_SHA256`) before extraction (never accepting a sidecar `.sha256` file alone)**, optionally cross-checks a companion `CHECKSUM_FILE` (matching the exact archive filename and `EXPECTED_SHA256`), rejects unsafe/colliding/symlink/encrypted/forbidden entries, clears inherited SGID/group bits to enforce exact `0700` directories and `0600` files (`0700` only for executable `scripts/*` entries), and extracts directly into a fresh `$PWD/$EXPECTED_ROOT` directory with no nested wrapper folder.
+This is the **single canonical verification and extraction procedure** for Muse A2A release archives. It works on Linux and macOS using pure Python 3.11+ (no external `unzip` required), stops before extraction on any error, **requires an explicit SHA-256 digest (`EXPECTED_SHA256`) before extraction (never accepting a sidecar `.sha256` file alone)**, optionally cross-checks a companion `CHECKSUM_FILE` (matching the exact archive filename and `EXPECTED_SHA256`), rejects unsafe/colliding/symlink/encrypted/forbidden entries, clears inherited SGID/group bits to enforce exact `0700` directories and `0600` files (`0700` only for executable `scripts/*` entries), and extracts directly into a fresh `$PWD/$EXPECTED_ROOT` directory with no nested wrapper folder.
 
-Set `EXPECTED_SHA256` to the human-confirmed 64-hex digest from an independent channel (required). Optionally set `CHECKSUM_FILE="${ZIP_FILE}.sha256"` as a secondary cross-check when a companion `.sha256` file is also present:
+> **Verification boundary:** A `.sha256` file or SHA-256 digest hosted alongside the ZIP on the same release page detects accidental corruption and enforces fail-closed local extraction, **not** independent origin authentication. When threat-modeling distribution tampering, cross-check `EXPECTED_SHA256` via a separate channel (for example, repository tag/commit history, a signed or verified release announcement, or an out-of-band operator channel) before extracting.
+
+Set `EXPECTED_SHA256` to the confirmed 64-hex SHA-256 digest (required). Optionally set `CHECKSUM_FILE="${ZIP_FILE}.sha256"` as a secondary cross-check when a companion `.sha256` file is also present:
 
 ```bash
 (

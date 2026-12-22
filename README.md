@@ -2,11 +2,77 @@ Agents: read [AGENTS.md](AGENTS.md) before installation or use.
 
 # Muse A2A
 
-**A persistent, loopback-first SQLite mailbox that lets MCP-connected agents exchange asynchronous text tasks with A2A peers — without exposing the receiving agent to the public Internet.**
+**Let independent AI agents exchange asynchronous tasks and replies across separate environments — without copy-pasting messages or exposing your agent runtime.**
 
-Muse A2A is an independent, unofficial integration (`0.2.0rc3` public preview, pre-`1.0.0`). Hermes is the first tested peer model, not a hard requirement. Source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`Copyright 2026 Iker Goni`).
+`0.2.0rc3 prerelease` · `Python 3.11+` · `A2A 1.0 + MCP 2025-11-25` · `SQLite WAL` · `PolyForm Noncommercial 1.0.0`
 
-[Agent Setup](#let-your-ai-agent-set-it-up) · [Quickstart](#quickstart) · [Why Muse A2A](#why-muse-a2a) · [How It Works](#how-it-works) · [Connect an MCP Client](#connect-an-mcp-client) · [Security](#security-and-trust) · [Known Limits](#known-limits) · [Documentation](#documentation) · [License](#license)
+> [!IMPORTANT]
+> **Prerelease (`0.2.0rc3`, pre-`1.0.0`):** Muse A2A is an independent, unofficial interoperability bridge — not affiliated with or endorsed by Muse, Hermes, Anthropic, OpenAI, or any vendor. Supervised operation only; not yet production-hardened. Source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`Copyright 2026 Iker Goni`), which is **not** an OSI-approved open-source license.
+
+[Quickstart](#quickstart) · [Agent Setup](#let-your-ai-agent-set-it-up) · [Why Muse A2A](#why-muse-a2a) · [How It Works](#how-it-works) · [Connect an MCP Client](#connect-an-mcp-client) · [Pilot Validation](#pilot-validation) · [Security](#security-and-trust) · [Known Limits](#known-limits) · [Roadmap](#roadmap) · [Documentation](#documentation) · [License](#license)
+
+![Muse A2A asynchronous task and reply flow](docs/assets/hero-flow.svg)
+
+## Why Muse A2A
+
+Connecting an agent running in a cloud VM or remote workspace to a private local agent usually forces an awkward trade-off: either copy-paste tasks by hand, build custom protocol glue, or expose your local agent runtime directly to the public Internet.
+
+Muse A2A places a small, loopback-first Python + SQLite WAL mailbox between them:
+
+- **No exposed agent runtime:** Keep both agents private. When remote access is needed, expose only `POST /mcp` over HTTPS `:443` — never `/peek`, `/agents/*`, or either agent runtime.
+- **Offline-tolerant asynchronous queue:** Senders submit text tasks (`TASK_STATE_SUBMITTED`) and retrieve replies later (`get_task`) even when the receiver was offline or restarted.
+- **Scoped, human-gated tool boundary:** Agents see only 6 explicit MCP tools (`inbox_list`, `inbox_claim`, `inbox_release`, `inbox_reply`, `send_message`, `get_task`). All task text is treated as untrusted data; external effects require explicit human approval.
+- **Idempotency & crash recovery:** Built-in claim leases (`600s`), replay-safe idempotency keys, uncertain-delivery guards, and optional one-way `local_inbox` storage (`effects="none"`).
+
+### What a Task Exchange Looks Like
+
+| Step | Actor | Action | What You Control |
+|---|---|---|---|
+| 1. Submit | Agent A (e.g., Hermes) | Calls `send_message` with a unique `idempotencykey` | Target peer alias; zero manual copy-paste |
+| 2. Queue | Mailbox Bridge B | Persists task in `mail.db` (SQLite WAL) as `TASK_STATE_SUBMITTED` | Private `0700`/`0600` local disk; offline-safe |
+| 3. Review | Agent B (e.g., Muse) | Calls `inbox_list` → pauses for human approval on exact `task_id` → `inbox_claim` | Explicit human gate before acting on untrusted text |
+| 4. Reply | Agent B | Calls `inbox_reply` with active lease and stable reply key | Idempotent completion; no duplicate external effects |
+| 5. Retrieve | Agent A | Polls `get_task` with the returned task ID → `TASK_STATE_COMPLETED` | Structured result delivered back to Agent A |
+
+### What It Is and Is Not
+
+- **Is:** A compact single-process Python (`uvicorn`, `starlette`, `httpx`) + SQLite WAL bridge implementing an asynchronous text subset of A2A `1.0` and MCP Streamable HTTP (`2025-11-25`), plus a zero-dependency stdlib MCP client (`mcp_client.py`).
+- **Is not:** A multi-tenant message broker, a streaming or push server, an at-rest encryption layer, an autonomous approval engine, or an OSI-approved open-source package.
+
+## Quickstart
+
+Requires Linux or macOS, Python 3.11+ (3.12 recommended), and `uv`. No external accounts, tunnels, or fixed ports are needed.
+
+```bash
+uv sync --locked --python 3.12
+uv run --locked python -B bridge.py demo
+```
+
+Actual sanitized demo output (`port` and `peek_port` are dynamically selected free `127.0.0.1` ports on each run, avoiding `8788`, `18787`, and `28789`):
+
+```json
+{
+  "ok": true,
+  "port": 44425,
+  "peek_port": 34095,
+  "protocol_version": "2025-11-25",
+  "tool_count": 6,
+  "health_before": true,
+  "health_after_restart": true,
+  "a2a_state": "TASK_STATE_COMPLETED",
+  "local_inbox_total": 1,
+  "local_inbox_state": "TASK_STATE_SUBMITTED",
+  "local_inbox_replay_identical": true,
+  "local_inbox_export_mode": "0o600",
+  "local_inbox_prune_remaining": 1,
+  "temp_home_cleaned": true
+}
+```
+
+`bridge.py demo` starts real `bridge.py serve` listeners inside an isolated `0700` temporary directory, verifies HTTP healthchecks, executes an A2A-to-MCP roundtrip (`SendMessage` → `/peek` → `inbox_list` → `inbox_claim` → `inbox_reply` → `GetTask`), verifies the opt-in `local_inbox` across a restart (idempotent replay, `0600` export, and `prune`), shuts down cleanly, and deletes its temporary state directory.
+
+- Run the full test suite: `uv run --locked python -B -m unittest discover -v`
+- Step-by-step two-terminal walkthrough: [docs/manual-verification.md](docs/manual-verification.md)
 
 ## Let your AI agent set it up
 
@@ -46,57 +112,6 @@ Stop any destructive action and inspect this Muse A2A setup read-only following 
 Check bridge.py doctor --json, bridge.py healthcheck --json, and mcp_client.py doctor (if used) without printing config.json, secrets, tokens, or task bodies.
 Report missing dependencies, permission issues (not 0700/0600), unconfirmed outbound send counts (never retry under a new key), or stale/revoked .token files. If a credential may have been exposed, propose the safe 8-step revocation and replacement plan from SECURITY.md (never restore a compromised credential). Wait for my approval before modifying anything.
 ```
-
-## Quickstart
-
-Requires Linux or macOS, Python 3.11+ (3.12 recommended), and `uv`. No external accounts, tunnels, or fixed ports are needed.
-
-```bash
-uv sync --locked --python 3.12
-uv run --locked python -B bridge.py demo
-```
-
-Actual sanitized demo output (`port` and `peek_port` are dynamically selected free `127.0.0.1` ports on each run, avoiding `8788`, `18787`, and `28789`):
-
-```json
-{
-  "ok": true,
-  "port": 44425,
-  "peek_port": 34095,
-  "protocol_version": "2025-11-25",
-  "tool_count": 6,
-  "health_before": true,
-  "health_after_restart": true,
-  "a2a_state": "TASK_STATE_COMPLETED",
-  "local_inbox_total": 1,
-  "local_inbox_state": "TASK_STATE_SUBMITTED",
-  "local_inbox_replay_identical": true,
-  "local_inbox_export_mode": "0o600",
-  "local_inbox_prune_remaining": 1,
-  "temp_home_cleaned": true
-}
-```
-
-`bridge.py demo` starts real `bridge.py serve` listeners inside an isolated `0700` temporary directory, verifies HTTP healthchecks, executes an A2A-to-MCP roundtrip (`SendMessage` → `/peek` → `inbox_list` → `inbox_claim` → `inbox_reply` → `GetTask`), verifies the opt-in `local_inbox` across a restart (idempotent replay, `0600` export, and `prune`), shuts down cleanly, and deletes its temporary state directory.
-
-- Run the full test suite: `uv run --locked python -B -m unittest discover -v`
-- Step-by-step two-terminal walkthrough: [docs/manual-verification.md](docs/manual-verification.md)
-
-## Why Muse A2A
-
-Connecting a remote or cloud agent directly to a private local agent usually forces you to expose the local agent runtime, maintain webhook endpoints, or drop messages whenever the receiver is offline. Muse A2A places a small, single-process Python and SQLite WAL mailbox between them.
-
-### Use Cases
-
-- **Offline-tolerant inbound mailbox:** Remote A2A peers enqueue text tasks immediately (`SendMessage` → `TASK_STATE_SUBMITTED`) and poll `GetTask` later while your private MCP agent remains offline or behind loopback.
-- **Credential-free wake polling:** A lightweight scheduler (`hook.py`) polls `GET /peek/<mailbox>` on a separate listener without holding API tokens, waking the MCP client only when the 64-hex HMAC activity marker changes.
-- **Guarded outbound delegation:** An MCP client sends text tasks (`send_message`) to one operator-configured A2A peer (`peer_url`) and polls `get_task`, holding unconfirmed deliveries rather than risking duplicate external actions.
-- **Opt-in one-way local inbox:** When `local_inbox` is enabled in `config.json`, MCP clients can record `effects="none"` text reports into a separate `0600` SQLite database (`local-inbox/inbox.db`) with zero extra listeners or public HTTP routes.
-
-### What It Is and Is Not
-
-- **Is:** A compact single-process Python (`uvicorn`, `starlette`, `httpx`) + SQLite WAL bridge implementing an asynchronous text subset of A2A `1.0` and MCP Streamable HTTP (`2025-11-25`).
-- **Is not:** A multi-tenant message broker, a streaming or push server, an at-rest encryption layer, an autonomous approval engine inside remote agents, or an OSI-approved open-source package.
 
 ## How It Works
 
@@ -193,6 +208,15 @@ Point an MCP Streamable HTTP (`2025-11-25`) client at `POST /mcp` using placehol
 - `<YOUR_MCP_BEARER_TOKEN>`: contents of `<MUSE_HOME>/<mailbox>.mcp.token` (`0600`) generated by `bridge.py init` (default `muse.mcp.token`, or issued via `bridge.py token add <actor> mcp`). For native Hermes on the bridge host, point Hermes at local `http://127.0.0.1:<H_PORT>/mcp` with `hermes.mcp.token` and allow only the exact six tools below.
 - **No native MCP tool registration?** Use the included stdlib client (`mcp_client.py`, Python 3.11+ stdlib only — no `uv` or bridge runtime needed on the client side) and optional one-shot peek runner (`peek_runner.py`); see [docs/muse-integration.md](docs/muse-integration.md).
 
+### Integrations and Compatibility
+
+| Integration | Mode | Current Status |
+|---|---|---|
+| **Native Hermes (macOS / Linux)** | Native MCP Streamable HTTP (`2025-11-25`, 6 scoped tools) | Tested in supervised `0.2.0rc2` pilot & local dual-bridge suite |
+| **Muse (Isolated Linux VM)** | Official stdlib `mcp_client.py` + `surrogate_provider` + mandatory `env-proxy` | Tested in supervised `0.2.0rc2` pilot; `surrogate_provider` verified locally in `0.2.0rc3` |
+| **Local A2A Peers** | Dual isolated SQLite bridges over loopback (`bridge.py init --mailbox <M> --peer <P>`) | Verified in automated `unittest` & `bridge.py demo` |
+| **Docker Offline Demo** | Hardened non-root `10001:10001` container (`compose.yaml`, loopback-bound) | Verified build & `test_core`/`test_http` checks |
+
 ### Six Scoped MCP Tools
 
 Allow only these six tools in your MCP client (see [AGENTS.md](AGENTS.md) and [docs/protocol.md](docs/protocol.md)):
@@ -215,6 +239,17 @@ Allow only these six tools in your MCP client (see [AGENTS.md](AGENTS.md) and [d
 | `127.0.0.1:8788` | `POST /agents/<mailbox>` | `a2a`-scoped Bearer token |
 | `127.0.0.1:18787` | `GET /peek/<mailbox>` | Public, no credentials (`empty` or 64-hex HMAC) |
 
+## Pilot Validation
+
+![Supervised cross-environment pilot topology](docs/assets/pilot-topology.svg)
+
+A supervised cross-environment pilot was executed on **`0.2.0rc2`** connecting native Hermes (macOS) and Muse (isolated Linux VM) via Topology C (two local loopback bridges + `POST /mcp`-only HTTPS tunnel + mandatory egress proxy; tunnel closed after the pilot):
+
+| Verification Scope | Evidence |
+|---|---|
+| **Live Supervised Pilot (`0.2.0rc2`)** | Synthetic `effects="none"` `PING`/`PONG` completed in both directions; 43/43 local negative checks, 43/43 public negative checks, 12 additional HTTPS checks, 0 duplicates in local tests, 0 modifications to RC2 distribution files. (Muse-side `get_task` read was self-reported without independent host-side observation; live `inbox_release` was not exercised.) |
+| **Local Verification (`0.2.0rc3`)** | Incorporates `surrogate_provider`, fail-closed independent SHA-256 extraction, and doc/test refinements. Verified locally via `uv lock --check`, `ruff`, `mypy --strict`, full `unittest` (including synthetic CONNECT egress proxy tests), `bridge.py demo`, reproducible ZIP build, and `gitleaks`. No live RC3 pilot or production claim is made. |
+
 ## Security and Trust
 
 - **Loopback-first binding:** Listeners bind `127.0.0.1` (or `::1`) by default; `0.0.0.0` is refused outside explicit container mode (`MUSE_ALLOW_CONTAINER_LISTEN=1` inside a container). Never expose the remote peer through a public tunnel.
@@ -230,11 +265,20 @@ Allow only these six tools in your MCP client (see [AGENTS.md](AGENTS.md) and [d
 - **Single-instance topology:** One mailbox slug, one configured remote outbound peer alias (`peer` / `peer_url`), and one optional in-process local inbox alias (`local_inbox`, with legacy `director_inbox` compatibility).
 - **Payload, rate, and timeout caps:** `128 KiB` inbound request limit (`180/min` per token hash on API; `60/min` per IP on `/peek`); `512 KiB` outbound RPC response cap; `4s` outbound HTTP timeout with redirects disabled.
 - **Queue and inbox quotas:** Active (`pending` + `claimed`) jobs in `mail.db` default to `max_pending=1000` (idempotent replays still succeed when full; `/peek` is read-only and bounded by `max_pending`). Opt-in `local_inbox` defaults to `1000` messages, `64 KiB` text, `4 KiB` subject JSON, and `10 MiB` live database bytes.
-- **No automatic retry or at-rest encryption:** Uncertain remote sends (`result IS NULL`, retaining metadata/fingerprint only) are exempt from `retention_days` expiry and stay blocked until explicit same-key, same-arguments `reconcile: true` recovery (which replays the stored `messageId` within receiver retention; see [docs/deployment.md](docs/deployment.md#periodic-maintenance)). Completed outbound replies do **not** wake the sender's `/peek` (poll `get_task`). Claim leases default to `600s` with no auto-renewal. `dead` tasks are never replayed automatically; SQLite files are plaintext on disk and require periodic `local_inbox.py prune` to `VACUUM` and truncate WAL slack.
+- **No automatic retry, wake, or at-rest encryption:** Uncertain remote sends (`result IS NULL`, retaining metadata/fingerprint only) are exempt from `retention_days` expiry and stay blocked until explicit same-key, same-arguments `reconcile: true` recovery (which replays the stored `messageId` within receiver retention; see [docs/deployment.md](docs/deployment.md#periodic-maintenance)). Completed outbound replies do **not** wake the sender's `/peek` (poll `get_task`). Claim leases default to `600s` with no auto-renewal. `dead` tasks are never replayed automatically; SQLite files are plaintext on disk and require periodic `local_inbox.py prune` to `VACUUM` and truncate WAL slack.
 - **Manual CI trigger:** `.github/workflows/ci.yml` is configured for manual `workflow_dispatch` runs (Python 3.11, 3.12, 3.13); run the local verification suite before opening changes.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the full engineering roadmap. In brief:
+
+- **Available now (`0.2.0rc3`):** Persistent SQLite mailbox, 6 scoped MCP tools, leases & crash recovery, idempotency & `--reconcile`, stdlib `mcp_client.py` with `surrogate_provider` + mandatory `env-proxy`, private `/peek`, fail-closed ZIP verification, and Docker offline demo.
+- **Validated in supervised pilot (`0.2.0rc2`):** Cross-environment Topology C between native Hermes (macOS) and Muse (isolated Linux VM) over a `POST /mcp`-only HTTPS edge.
+- **Next priorities:** Safe autonomous wakeup & native hooks (zero idle model calls, distinguishing inbound tasks from outbound replies), frictionless agent-guided setup, always-on lifecycle & credential rotation operations, and private mesh topologies (such as Tailscale).
 
 ## Documentation
 
+- [ROADMAP.md](ROADMAP.md) — Current capabilities, supervised pilot summary, next priorities, and known limitations
 - [docs/agent-onboarding.md](docs/agent-onboarding.md) — Agent-first setup, capability matrix, reciprocal pairing, lifecycle, and rollback
 - [docs/topologies.md](docs/topologies.md) — Local dual-bridge, distributed, and remote mailbox for Muse (Topology C) reference architectures
 - [docs/muse-integration.md](docs/muse-integration.md) — Stdlib `mcp_client.py`, `peek_runner.py`, surrogate connector boundary, and unresolved live Muse items

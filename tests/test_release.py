@@ -15,6 +15,7 @@ import tempfile
 import time
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -234,6 +235,7 @@ class TestGitIgnore(unittest.TestCase):
             'Dockerfile',
             'LICENSE',
             'README.md',
+            'ROADMAP.md',
             'SECURITY.md',
             'bridge.py',
             'compose.yaml',
@@ -242,6 +244,8 @@ class TestGitIgnore(unittest.TestCase):
             'director_inbox.py',
             'docs/agent-onboarding.md',
             'docs/architecture.md',
+            'docs/assets/hero-flow.svg',
+            'docs/assets/pilot-topology.svg',
             'docs/manual-verification.md',
             'hook.py',
             'local_inbox.py',
@@ -322,6 +326,9 @@ class TestDockerAndCompose(unittest.TestCase):
             'credentials.json',
             'private.pem',
             'tests/test_release.py',
+            'ROADMAP.md',
+            'docs/assets/hero-flow.svg',
+            'docs/assets/pilot-topology.svg',
             'docs/security.md',
             'docs/manual-verification.md',
             'scripts/build_release_zip.py',
@@ -428,12 +435,26 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
             '(#why-muse-a2a)',
             '(#how-it-works)',
             '(#connect-an-mcp-client)',
+            '(#pilot-validation)',
             '(#security-and-trust)',
             '(#known-limits)',
+            '(#roadmap)',
             '(#documentation)',
             '(#license)',
         ):
             self.assertIn(nav_anchor, readme)
+
+        for svg_rel in ('docs/assets/hero-flow.svg', 'docs/assets/pilot-topology.svg'):
+            self.assertIn(svg_rel, readme)
+            svg_path = ROOT / svg_rel
+            self.assertTrue(svg_path.is_file(), svg_rel)
+            svg_root = ET.fromstring(svg_path.read_text(encoding='utf-8'))
+            self.assertTrue(svg_root.tag.endswith('svg'), svg_rel)
+
+        roadmap = (ROOT / 'ROADMAP.md').read_text(encoding='utf-8')
+        self.assertIn('0.2.0rc3', roadmap)
+        self.assertIn('0.2.0rc2', roadmap)
+        self.assertIn('ROADMAP.md', readme)
 
         mermaid_blocks = re.findall(r'```mermaid\n(.*?)```', readme, re.DOTALL)
         self.assertEqual(len(mermaid_blocks), 3)
@@ -527,6 +548,7 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
         polished_docs = [
             ROOT / 'AGENTS.md',
             ROOT / 'README.md',
+            ROOT / 'ROADMAP.md',
             ROOT / 'SECURITY.md',
             ROOT / 'CONTRIBUTING.md',
             ROOT / '.github' / 'ISSUE_TEMPLATE' / 'bug_report.md',
@@ -544,6 +566,7 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
         md_files = [
             ROOT / 'AGENTS.md',
             ROOT / 'README.md',
+            ROOT / 'ROADMAP.md',
             ROOT / 'SECURITY.md',
             ROOT / 'CHANGELOG.md',
             ROOT / 'CONTRIBUTING.md',
@@ -702,6 +725,9 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
                     self.assertIsNone(FORBIDDEN_PATTERN.search(rel), f'Forbidden entry: {name}')
                 for required in (
                     'muse-a2a-0.2.0rc3/LICENSE',
+                    'muse-a2a-0.2.0rc3/ROADMAP.md',
+                    'muse-a2a-0.2.0rc3/docs/assets/hero-flow.svg',
+                    'muse-a2a-0.2.0rc3/docs/assets/pilot-topology.svg',
                     'muse-a2a-0.2.0rc3/mcp_client.py',
                     'muse-a2a-0.2.0rc3/peek_runner.py',
                     'muse-a2a-0.2.0rc3/scripts/extract_release_zip.py',

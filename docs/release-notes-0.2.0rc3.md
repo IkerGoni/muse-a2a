@@ -16,11 +16,20 @@ source-available, non-OSI.
   and rejects `--surrogate-transport transparent-egress` (even with repeated options),
   `--auth-mode token-file`, `--token-file`, `MUSE_CLIENT_TOKEN_FILE`, or `--surrogate-env`
   with exit `3` (`conflicting_auth_options`) before invoking the provider.
-- **Fail-closed independent digest enforcement (`scripts/extract_release_zip.py`, `docs/installation.md`):**
+- **Fail-closed digest enforcement (`scripts/extract_release_zip.py`, `docs/installation.md`):**
   Both the canonical shell procedure and `scripts/extract_release_zip.py` (API and CLI) now
-  require an independently supplied `expected_sha256` / `--sha256` digest before extraction
+  require an explicitly supplied `expected_sha256` / `--sha256` digest before extraction
   and reject a companion `.sha256` sidecar file alone (sidecar is optional secondary
-  cross-check only).
+  cross-check only). Note that a `.sha256` file or digest hosted alongside the ZIP on the
+  same release page detects accidental corruption and enforces fail-closed local extraction,
+  not independent origin authentication unless cross-checked via a separate channel (such as
+  repository tag/commit history, a verified release announcement, or an out-of-band operator
+  channel).
+- **Public presentation and roadmap (`README.md`, `ROADMAP.md`, `docs/assets/`):**
+  Added [ROADMAP.md](../ROADMAP.md) detailing current capabilities, supervised RC2 pilot
+  results, next priorities, and known limitations, alongside light/dark-compatible SVG
+  architecture and pilot diagrams (`docs/assets/hero-flow.svg`,
+  `docs/assets/pilot-topology.svg`).
 - **Test helper fix (`tests/test_audit_remediation.py`):** Handled `drop_before` explicitly in
   `_make_scripted_proxy` so the proxy closes the connection cleanly before forwarding rather
   than relying on an unhandled `ValueError` in the handler thread.
@@ -74,8 +83,10 @@ No database schema migration or third-party dependency change is required:
 1. Stop the running `bridge.py serve` process.
 2. Back up `<MUSE_HOME>` (`mail.db`, optional `local-inbox/inbox.db`, `config.json`, `*.token`)
    using SQLite's backup API with `0700`/`0600` permissions.
-3. Verify an independently supplied SHA-256 digest and extract `muse-a2a-0.2.0rc3.zip` into a
-   fresh `0700` directory using [docs/installation.md](installation.md#2-source-zip-archive-no-git-required).
+3. Verify the SHA-256 digest (cross-checking via a separate channel when threat-modeling
+   distribution tampering; a co-hosted `.sha256` file detects accidental corruption, not
+   independent origin authentication) and extract `muse-a2a-0.2.0rc3.zip` into a fresh `0700`
+   directory using [docs/installation.md](installation.md#2-source-zip-archive-no-git-required).
 4. Sync the environment (`uv sync --locked --python 3.12`, or `--no-dev` for runtime-only;
    skip `uv` for stdlib client-only usage).
 5. Run `uv run --locked python -B bridge.py doctor --json` against the existing `MUSE_HOME`
