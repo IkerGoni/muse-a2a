@@ -39,7 +39,7 @@ HOME = Path(os.getenv('MUSE_HOME', 'state'))
 CONFIG = HOME / 'config.json'
 IDENTITY_RE = re.compile(r'^[a-z0-9_-]{1,48}$')
 _EXISTING_STATE_NAMES = frozenset(
-    {'mail.db', 'mail.db-wal', 'mail.db-shm', 'local-inbox', 'director-inbox'}
+    {'mail.db', 'mail.db-wal', 'mail.db-shm', 'mail.db-journal', 'local-inbox', 'director-inbox'}
 )
 
 
@@ -120,7 +120,7 @@ def _home_files_private(home: Path) -> bool:
         validate_private_dir(home, 'state directory')
     except Fault:
         return False
-    writable_db_names = frozenset({'mail.db', 'mail.db-wal', 'mail.db-shm'})
+    writable_db_names = frozenset({'mail.db', 'mail.db-wal', 'mail.db-shm', 'mail.db-journal'})
     try:
         for entry in home.iterdir():
             st = os.lstat(entry)
@@ -533,67 +533,48 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(output_init, indent=None if args.json else 2))
         return
 
-    cfg = _load_validated_config(home)
-    if args.action == 'healthcheck':
-        health = healthcheck(cfg)
-        print(json.dumps(health, indent=None if args.json else 2))
-        if not health['ok']:
-            sys.exit(1)
-        return
-
-    lease_seconds = cfg['lease_seconds']
-    max_expiries = cfg['max_expiries']
-    retention_days = cfg['retention_days']
-    max_pending = cfg['max_pending']
-    assert (
-        isinstance(lease_seconds, int)
-        and isinstance(max_expiries, int)
-        and isinstance(retention_days, int)
-        and isinstance(max_pending, int)
-    )
-
     if args.action == 'doctor':
+        check(os.path.lexists(home), 'Run init first')
         private_files = _home_files_private(home)
-        if private_files:
-            mail_info = Store(
-                home / 'mail.db',
-                lease_seconds,
-                max_expiries,
-                retention_days,
-                initialize=False,
-                max_pending=max_pending,
-            ).inspect(require_private=True)
-            inbox_info = inspect_configured_local_inbox(cfg, home)
-        else:
-            mail_path = home / 'mail.db'
-            if not os.path.lexists(mail_path):
-                mail_exists = False
-                mail_integrity = 'missing'
-            else:
-                mail_exists = True
-                try:
-                    mst = os.lstat(mail_path)
-                except OSError:
-                    mail_integrity = 'invalid_file'
-                else:
-                    if stat.S_ISLNK(mst.st_mode) or not stat.S_ISREG(mst.st_mode):
-                        mail_integrity = 'invalid_file'
-                    elif mst.st_nlink != 1:
-                        mail_integrity = 'insecure_file'
-                    else:
-                        mail_integrity = 'insecure_permissions'
-            mail_info = {
-                'exists': mail_exists,
+        if not private_files:
+            result: dict[str, object] = {
+                **INFO,
+                'mailbox': '',
+                'peer': '',
                 'wal': False,
-                'integrity': mail_integrity,
+                'integrity': 'insecure_permissions',
                 'scopes': {},
                 'queue': {},
                 'unconfirmed': 0,
+                'max_pending': 0,
+                'peer_ready': False,
+                'private_files': False,
             }
-            inbox_info = None
+            print(json.dumps(result, indent=None if args.json else 2))
+            sys.exit(1)
+        cfg = _load_validated_config(home)
+        lease_seconds = cfg['lease_seconds']
+        max_expiries = cfg['max_expiries']
+        retention_days = cfg['retention_days']
+        max_pending = cfg['max_pending']
+        assert (
+            isinstance(lease_seconds, int)
+            and isinstance(max_expiries, int)
+            and isinstance(retention_days, int)
+            and isinstance(max_pending, int)
+        )
+        mail_info = Store(
+            home / 'mail.db',
+            lease_seconds,
+            max_expiries,
+            retention_days,
+            initialize=False,
+            max_pending=max_pending,
+        ).inspect(require_private=True)
+        inbox_info = inspect_configured_local_inbox(cfg, home)
         scopes = mail_info['scopes']
         assert isinstance(scopes, dict)
-        result: dict[str, object] = {
+        result = {
             **INFO,
             'mailbox': str(cfg['mailbox']),
             'peer': str(cfg['peer']),
@@ -621,6 +602,25 @@ def main(argv: list[str] | None = None) -> None:
         if not ok:
             sys.exit(1)
         return
+
+    cfg = _load_validated_config(home)
+    if args.action == 'healthcheck':
+        health = healthcheck(cfg)
+        print(json.dumps(health, indent=None if args.json else 2))
+        if not health['ok']:
+            sys.exit(1)
+        return
+
+    lease_seconds = cfg['lease_seconds']
+    max_expiries = cfg['max_expiries']
+    retention_days = cfg['retention_days']
+    max_pending = cfg['max_pending']
+    assert (
+        isinstance(lease_seconds, int)
+        and isinstance(max_expiries, int)
+        and isinstance(retention_days, int)
+        and isinstance(max_pending, int)
+    )
 
     check(
         _home_files_private(home),

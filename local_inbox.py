@@ -107,7 +107,7 @@ def storage_is_private(db_path: Path) -> bool:
     parent = db_path.parent
     if not is_private_path(parent, expect_dir=True):
         return False
-    for suffix in ('', '-wal', '-shm'):
+    for suffix in ('', '-wal', '-shm', '-journal'):
         candidate = parent / (db_path.name + suffix)
         if os.path.lexists(candidate) and not is_private_path(candidate, expect_dir=False):
             return False
@@ -329,7 +329,7 @@ def _write_private_file(out: Path, data: bytes, *, force: bool = False) -> None:
 
 def _storage_bytes(db_path: Path) -> int:
     total = 0
-    for suffix in ('', '-wal', '-shm'):
+    for suffix in ('', '-wal', '-shm', '-journal'):
         candidate = db_path.parent / (db_path.name + suffix)
         try:
             total += os.lstat(candidate).st_size

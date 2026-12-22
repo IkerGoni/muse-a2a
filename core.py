@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ STATE_LABELS = {
 
 _READ_CHUNK_SIZE = 65536
 _DEFAULT_MAX_PRIVATE_FILE_BYTES = 1048576
+_SQLITE_SIDECAR_SUFFIXES: tuple[str, ...] = ('-wal', '-shm', '-journal')
 
 
 class Fault(ValueError):
@@ -149,68 +151,75 @@ def _apply_read_pragmas(db: sqlite3.Connection) -> None:
     db.execute('PRAGMA temp_store=MEMORY')
 
 
-def _check_no_symlink_ancestors(target: Path, label: str) -> None:
-    """Reject any symlink component along target (including relative CWD ancestors)."""
+def _open_dir_chain_fd(target: Path, label: str) -> int:
+    """Open target directory by stepping from '/' with O_DIRECTORY | O_NOFOLLOW."""
     if target.is_absolute():
-        cur = Path(target.anchor)
         parts = target.parts[1:]
     else:
-        cwd = Path(os.getcwd())
-        cur = Path(cwd.anchor)
-        for part in cwd.parts[1:]:
-            cur = cur / part
-            try:
-                st = os.lstat(cur)
-            except FileNotFoundError:
-                raise Fault(f'Missing {label}') from None
-            except OSError:
-                raise Fault(f'Cannot inspect {label}') from None
-            if stat.S_ISLNK(st.st_mode):
-                raise Fault(f'{label} must not traverse a symlinked directory')
-        parts = target.parts
-    for part in parts:
-        if part == '.':
-            continue
-        if part == '..':
-            cur = cur.parent
-            continue
-        cur = cur / part
         try:
-            st = os.lstat(cur)
-        except FileNotFoundError:
-            raise Fault(f'Missing {label}') from None
+            cwd = Path(os.getcwd())
         except OSError:
             raise Fault(f'Cannot inspect {label}') from None
-        if stat.S_ISLNK(st.st_mode):
-            raise Fault(f'{label} must not traverse a symlinked directory')
+        parts = (*cwd.parts[1:], *target.parts)
+
+    dir_flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
+    step_flags = dir_flags | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        cur_fd = os.open('/', dir_flags)
+    except OSError:
+        raise Fault(f'Cannot open {label}') from None
+
+    try:
+        for idx, part in enumerate(parts):
+            if part == '.':
+                continue
+            if part == '..':
+                try:
+                    next_fd = os.open('..', dir_flags, dir_fd=cur_fd)
+                except OSError:
+                    raise Fault(f'Cannot open {label}') from None
+            else:
+                try:
+                    next_fd = os.open(part, step_flags, dir_fd=cur_fd)
+                except FileNotFoundError:
+                    raise Fault(f'Missing {label}') from None
+                except OSError as exc:
+                    if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                        if idx == len(parts) - 1:
+                            raise Fault(f'{label} must be a real non-symlink directory') from None
+                        raise Fault(
+                            f'{label} must not traverse a symlinked directory'
+                        ) from None
+                    raise Fault(f'Cannot open {label}') from None
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+            cur_fd = next_fd
+        return cur_fd
+    except BaseException:
+        try:
+            os.close(cur_fd)
+        except OSError:
+            pass
+        raise
+
+
+def _check_no_symlink_ancestors(target: Path, label: str) -> None:
+    """Reject any symlink component along target (including relative CWD ancestors)."""
+    dir_fd = _open_dir_chain_fd(target, label)
+    try:
+        os.close(dir_fd)
+    except OSError:
+        pass
 
 
 def _open_private_dir_fd(
     path: str | Path,
     label: str = 'state directory',
 ) -> tuple[int, os.stat_result]:
-    """Open path with O_DIRECTORY | O_NOFOLLOW after verifying no symlinked ancestors and 0700."""
-    target = Path(path)
-    _check_no_symlink_ancestors(target.parent, label)
-    try:
-        l_st = os.lstat(target)
-    except FileNotFoundError:
-        raise Fault(f'Missing {label}') from None
-    except OSError:
-        raise Fault(f'Cannot inspect {label}') from None
-    if stat.S_ISLNK(l_st.st_mode) or not stat.S_ISDIR(l_st.st_mode):
-        raise Fault(f'{label} must be a real non-symlink directory')
-    if l_st.st_uid != os.geteuid():
-        raise Fault(f'{label} must be owned by the current user')
-    if stat.S_IMODE(l_st.st_mode) != 0o700:
-        raise Fault(f'{label} must have private 0700 permissions')
-    flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
-    try:
-        dir_fd = os.open(target, flags)
-    except FileNotFoundError:
-        raise Fault(f'Missing {label}') from None
-    except OSError:
-        raise Fault(f'Cannot open {label}') from None
+    """Open path via component-wise O_DIRECTORY | O_NOFOLLOW and verify exact 0700 + UID."""
+    dir_fd = _open_dir_chain_fd(Path(path), label)
     try:
         f_st = os.fstat(dir_fd)
     except OSError:
@@ -219,18 +228,24 @@ def _open_private_dir_fd(
         except OSError:
             pass
         raise Fault(f'Cannot inspect {label}') from None
-    if (
-        not stat.S_ISDIR(f_st.st_mode)
-        or f_st.st_uid != os.geteuid()
-        or stat.S_IMODE(f_st.st_mode) != 0o700
-        or f_st.st_dev != l_st.st_dev
-        or f_st.st_ino != l_st.st_ino
-    ):
+    if not stat.S_ISDIR(f_st.st_mode):
         try:
             os.close(dir_fd)
         except OSError:
             pass
-        raise Fault(f'{label} changed or has invalid permissions')
+        raise Fault(f'{label} must be a real non-symlink directory')
+    if f_st.st_uid != os.geteuid():
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'{label} must be owned by the current user')
+    if stat.S_IMODE(f_st.st_mode) != 0o700:
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+        raise Fault(f'{label} must have private 0700 permissions')
     return dir_fd, f_st
 
 
@@ -315,14 +330,7 @@ def read_private_regular_file(
     if check_parent:
         dir_fd, _ = _open_private_dir_fd(target.parent, f'{label} directory')
     else:
-        _check_no_symlink_ancestors(target.parent, f'{label} directory')
-        dir_flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
-        try:
-            dir_fd = os.open(target.parent, dir_flags)
-        except FileNotFoundError:
-            raise Fault(f'Missing {label} directory') from None
-        except OSError:
-            raise Fault(f'Cannot open {label} directory') from None
+        dir_fd = _open_dir_chain_fd(target.parent, f'{label} directory')
     fd = -1
     try:
         try:
@@ -448,7 +456,7 @@ class Store:
                 )
             dir_fd, _ = _open_private_dir_fd(self.path.parent, 'database directory')
             try:
-                for suffix in ('-wal', '-shm'):
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
                     name = self.path.name + suffix
                     try:
                         _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
@@ -481,7 +489,11 @@ class Store:
                     raise Fault(f'Cannot inspect {self.path.name}') from None
                 if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
                     raise Fault(f'Invalid {self.path.name}: expected a regular non-symlink file')
-                uri = f'{Path(os.path.abspath(self.path)).as_uri()}?mode=ro'
+                try:
+                    abs_path = Path(os.path.abspath(self.path))
+                except OSError:
+                    raise Fault(f'Cannot inspect {self.path.name}') from None
+                uri = f'{abs_path.as_uri()}?mode=ro'
                 db = sqlite3.connect(uri, uri=True, timeout=5.0)
                 db.row_factory = sqlite3.Row
                 _apply_read_pragmas(db)
@@ -492,7 +504,7 @@ class Store:
                     dir_fd, self.path.name, self.path.name, allow_readonly=False
                 )
                 expected_db_id = (db_st.st_dev, db_st.st_ino)
-                for suffix in ('-wal', '-shm'):
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
                     name = self.path.name + suffix
                     try:
                         _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
@@ -500,7 +512,11 @@ class Store:
                         if str(exc) == f'Missing {name}':
                             continue
                         raise
-                uri = f'{Path(os.path.abspath(self.path)).as_uri()}?mode=ro'
+                try:
+                    abs_path = Path(os.path.abspath(self.path))
+                except OSError:
+                    raise Fault(f'Cannot inspect {self.path.name}') from None
+                uri = f'{abs_path.as_uri()}?mode=ro'
                 db = sqlite3.connect(uri, uri=True, timeout=5.0)
                 try:
                     db.row_factory = sqlite3.Row
@@ -516,7 +532,7 @@ class Store:
                     )
                     if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id:
                         raise Fault(f'{self.path.name} changed during open')
-                    for suffix in ('-wal', '-shm'):
+                    for suffix in _SQLITE_SIDECAR_SUFFIXES:
                         name = self.path.name + suffix
                         try:
                             _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
@@ -538,7 +554,7 @@ class Store:
         try:
             expected_db_id_opt: tuple[int, int] | None = None
             existed_before: set[str] = set()
-            for suffix in ('', '-wal', '-shm'):
+            for suffix in ('', *_SQLITE_SIDECAR_SUFFIXES):
                 name = self.path.name + suffix
                 try:
                     st = _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
@@ -595,7 +611,7 @@ class Store:
                 )
                 if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id_opt:
                     raise Fault(f'{self.path.name} changed during open')
-                for suffix in ('-wal', '-shm'):
+                for suffix in _SQLITE_SIDECAR_SUFFIXES:
                     name = self.path.name + suffix
                     try:
                         _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
@@ -691,7 +707,7 @@ class Store:
                     _lstat_private_file_at(
                         dir_fd, self.path.name, self.path.name, allow_readonly=False
                     )
-                    for suffix in ('-wal', '-shm'):
+                    for suffix in _SQLITE_SIDECAR_SUFFIXES:
                         name = self.path.name + suffix
                         try:
                             _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)

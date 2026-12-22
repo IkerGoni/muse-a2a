@@ -897,6 +897,108 @@ class AuditHardeningRegressionTests(unittest.TestCase):
                 finally:
                     sidecar.unlink(missing_ok=True)
 
+    def test_getcwd_oserror_on_relative_path_raises_fault(self) -> None:
+        with (
+            mock.patch('core.os.getcwd', side_effect=OSError('simulated getcwd failure')),
+            self.assertRaises(Fault) as ctx1,
+        ):
+            validate_private_dir(Path('relative_state'), 'state directory')
+        self.assertNotIn('simulated getcwd failure', str(ctx1.exception))
+
+        with (
+            mock.patch('core.os.getcwd', side_effect=OSError('simulated getcwd failure')),
+            self.assertRaises(Fault) as ctx2,
+        ):
+            read_private_regular_file(Path('relative_state/config.json'), 'config.json')
+        self.assertNotIn('simulated getcwd failure', str(ctx2.exception))
+
+    def test_preexisting_insecure_journal_sidecar_fails_closed_without_modification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priv = Path(tmp) / 'home'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            db_path = priv / 'mail.db'
+            Store(db_path, initialize=True)
+            journal = priv / 'mail.db-journal'
+            sentinel = b'synthetic-journal-sentinel'
+            journal.write_bytes(sentinel)
+            os.chmod(journal, 0o644)
+            try:
+                with self.assertRaises(Fault):
+                    Store(db_path, initialize=True)
+                self.assertTrue(journal.exists())
+                self.assertEqual(journal.read_bytes(), sentinel)
+                self.assertEqual(stat.S_IMODE(os.lstat(journal).st_mode), 0o644)
+                info = Store(db_path, initialize=False).inspect()
+                self.assertEqual(info['integrity'], 'insecure_permissions')
+            finally:
+                journal.unlink(missing_ok=True)
+
+    def test_doctor_emits_structured_json_on_insecure_home_dir_and_symlink_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / 'state'
+            _init_home(home, enable_local_inbox=True)
+            inbox_dir = home / 'local-inbox'
+            cfg_path = home / 'config.json'
+            for path in (
+                home / 'mail.db-wal',
+                home / 'mail.db-shm',
+                inbox_dir / 'inbox.db-wal',
+                inbox_dir / 'inbox.db-shm',
+            ):
+                path.unlink(missing_ok=True)
+
+            # 0755 MUSE_HOME
+            os.chmod(home, 0o755)
+            try:
+                doc = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc.returncode, 1)
+                self.assertNotIn('Traceback', doc.stderr)
+                data = json.loads(doc.stdout)
+                self.assertFalse(data['private_files'])
+                self.assertEqual(data['integrity'], 'insecure_permissions')
+                self.assertFalse(data['wal'])
+                self.assertFalse(data['peer_ready'])
+                self.assertFalse((home / 'mail.db-shm').exists())
+                self.assertFalse((inbox_dir / 'inbox.db-shm').exists())
+            finally:
+                os.chmod(home, 0o700)
+
+            # 0644 config.json
+            os.chmod(cfg_path, 0o644)
+            try:
+                doc_cfg = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc_cfg.returncode, 1)
+                self.assertNotIn('Traceback', doc_cfg.stderr)
+                data_cfg = json.loads(doc_cfg.stdout)
+                self.assertFalse(data_cfg['private_files'])
+                self.assertEqual(data_cfg['integrity'], 'insecure_permissions')
+                self.assertFalse((home / 'mail.db-shm').exists())
+                self.assertFalse((inbox_dir / 'inbox.db-shm').exists())
+            finally:
+                os.chmod(cfg_path, 0o600)
+
+            # Symlinked config.json
+            cfg_real = base / 'cfg.real.json'
+            cfg_real.write_bytes(cfg_path.read_bytes())
+            os.chmod(cfg_real, 0o600)
+            cfg_path.unlink()
+            os.symlink(cfg_real, cfg_path)
+            try:
+                doc_sym = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc_sym.returncode, 1)
+                self.assertNotIn('Traceback', doc_sym.stderr)
+                data_sym = json.loads(doc_sym.stdout)
+                self.assertFalse(data_sym['private_files'])
+                self.assertEqual(data_sym['integrity'], 'insecure_permissions')
+                self.assertFalse((home / 'mail.db-shm').exists())
+                self.assertFalse((inbox_dir / 'inbox.db-shm').exists())
+            finally:
+                cfg_path.unlink()
+                cfg_path.write_bytes(cfg_real.read_bytes())
+                os.chmod(cfg_path, 0o600)
+
 
 if __name__ == '__main__':
     unittest.main()
