@@ -56,7 +56,7 @@ def _check_init_home(home: Path, config_path: Path) -> None:
     check(
         not stat.S_ISLNK(st.st_mode)
         and stat.S_ISDIR(st.st_mode)
-        and (st.st_mode & 0o077) == 0
+        and stat.S_IMODE(st.st_mode) == 0o700
         and st.st_uid == os.geteuid(),
         'State directory must be a private 0700 directory owned by the current user',
     )
@@ -117,26 +117,26 @@ def private(path: Path, data: str) -> None:
 
 def _home_files_private(home: Path) -> bool:
     try:
-        home_st = os.lstat(home)
-    except OSError:
+        validate_private_dir(home, 'state directory')
+    except Fault:
         return False
-    if (
-        stat.S_ISLNK(home_st.st_mode)
-        or not stat.S_ISDIR(home_st.st_mode)
-        or (home_st.st_mode & 0o077)
-        or home_st.st_uid != os.geteuid()
-    ):
-        return False
+    writable_db_names = frozenset({'mail.db', 'mail.db-wal', 'mail.db-shm'})
     try:
         for entry in home.iterdir():
             st = os.lstat(entry)
             if stat.S_ISLNK(st.st_mode) or st.st_uid != os.geteuid():
                 return False
+            mode = stat.S_IMODE(st.st_mode)
             if stat.S_ISDIR(st.st_mode):
-                if st.st_mode & 0o077:
+                if mode != 0o700:
                     return False
             elif stat.S_ISREG(st.st_mode):
-                if (st.st_mode & 0o177) or st.st_nlink != 1:
+                if st.st_nlink != 1:
+                    return False
+                if entry.name in writable_db_names:
+                    if mode != 0o600:
+                        return False
+                elif mode not in (0o600, 0o400):
                     return False
             else:
                 return False
@@ -553,18 +553,45 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     if args.action == 'doctor':
-        mail_info = Store(
-            home / 'mail.db',
-            lease_seconds,
-            max_expiries,
-            retention_days,
-            initialize=False,
-            max_pending=max_pending,
-        ).inspect(require_private=True)
+        private_files = _home_files_private(home)
+        if private_files:
+            mail_info = Store(
+                home / 'mail.db',
+                lease_seconds,
+                max_expiries,
+                retention_days,
+                initialize=False,
+                max_pending=max_pending,
+            ).inspect(require_private=True)
+        else:
+            mail_path = home / 'mail.db'
+            if not os.path.lexists(mail_path):
+                mail_exists = False
+                mail_integrity = 'missing'
+            else:
+                mail_exists = True
+                try:
+                    mst = os.lstat(mail_path)
+                except OSError:
+                    mail_integrity = 'invalid_file'
+                else:
+                    if stat.S_ISLNK(mst.st_mode) or not stat.S_ISREG(mst.st_mode):
+                        mail_integrity = 'invalid_file'
+                    elif mst.st_nlink != 1:
+                        mail_integrity = 'insecure_file'
+                    else:
+                        mail_integrity = 'insecure_permissions'
+            mail_info = {
+                'exists': mail_exists,
+                'wal': False,
+                'integrity': mail_integrity,
+                'scopes': {},
+                'queue': {},
+                'unconfirmed': 0,
+            }
         inbox_info = inspect_configured_local_inbox(cfg, home)
         scopes = mail_info['scopes']
         assert isinstance(scopes, dict)
-        private_files = _home_files_private(home)
         result: dict[str, object] = {
             **INFO,
             'mailbox': str(cfg['mailbox']),

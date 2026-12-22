@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import bridge
+import local_inbox
+import probe
 from core import (
     Fault,
     Store,
@@ -565,6 +569,213 @@ class LocalInboxAndProbePrivateStorageTests(unittest.TestCase):
                 assert_probe_fails(home, 'hardlinked')
             finally:
                 tok_hard.unlink()
+
+
+class AuditHardeningRegressionTests(unittest.TestCase):
+    def test_exact_permission_modes_reject_special_and_missing_owner_bits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            priv = base / 'priv'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            target = priv / 'secret.txt'
+            target.write_text('secret', encoding='utf-8')
+            os.chmod(target, 0o600)
+
+            # Directories: reject missing owner bits (0500) and special bits (02700)
+            for bad_dir_mode in (0o500, 0o2700):
+                os.chmod(priv, bad_dir_mode)
+                try:
+                    if stat.S_IMODE(os.lstat(priv).st_mode) == bad_dir_mode:
+                        with self.assertRaises(Fault):
+                            validate_private_dir(priv, 'state directory')
+                        with self.assertRaises(Fault):
+                            read_private_text_file(target, 'secret.txt')
+                        self.assertFalse(bridge._home_files_private(priv))
+                        self.assertFalse(local_inbox.is_private_path(priv, expect_dir=True))
+                finally:
+                    os.chmod(priv, 0o700)
+
+            # Files: reject missing owner bits (0200) and special bits (04600, 02600, 01400)
+            for bad_file_mode in (0o200, 0o4600, 0o2600, 0o1400):
+                os.chmod(target, bad_file_mode)
+                try:
+                    if stat.S_IMODE(os.lstat(target).st_mode) == bad_file_mode:
+                        with self.assertRaises(Fault):
+                            validate_private_regular_file(target, 'secret.txt')
+                        with self.assertRaises(Fault):
+                            read_private_text_file(target, 'secret.txt')
+                        self.assertFalse(bridge._home_files_private(priv))
+                        self.assertFalse(local_inbox.is_private_path(target, expect_dir=False))
+                finally:
+                    os.chmod(target, 0o600)
+
+            # Writable DB files require exact 0600 (0400 rejected for writable storage)
+            db_path = priv / 'mail.db'
+            Store(db_path, initialize=True)
+            os.chmod(db_path, 0o400)
+            try:
+                with self.assertRaises(Fault):
+                    Store(db_path, initialize=True)
+                self.assertFalse(bridge._home_files_private(priv))
+            finally:
+                os.chmod(db_path, 0o600)
+
+    def test_symlinked_ancestor_directory_rejected_across_helpers_store_and_clis(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            real_parent = base / 'real_parent'
+            real_parent.mkdir(mode=0o700)
+            os.chmod(real_parent, 0o700)
+            home = real_parent / 'state'
+            _init_home(home, enable_local_inbox=True)
+
+            ancestor_link = base / 'ancestor_link'
+            os.symlink(real_parent, ancestor_link)
+            traversed_home = ancestor_link / 'state'
+
+            with self.assertRaises(Fault):
+                validate_private_dir(traversed_home, 'state directory')
+            with self.assertRaises(Fault):
+                read_private_text_file(traversed_home / 'config.json', 'config.json')
+            with self.assertRaises(Fault):
+                Store(traversed_home / 'mail.db', initialize=True)
+            with self.assertRaises(Fault):
+                Store(traversed_home / 'mail.db', initialize=False).read_tx().__enter__()
+            self.assertFalse(bridge._home_files_private(traversed_home))
+            self.assertFalse(local_inbox.is_private_path(traversed_home, expect_dir=True))
+
+            for script, args in (
+                ('bridge.py', ['serve']),
+                ('bridge.py', ['token', 'add', 'extra', 'mcp', '--json']),
+                ('bridge.py', ['doctor', '--json']),
+                ('local_inbox.py', ['status', '--json']),
+                ('probe.py', []),
+            ):
+                proc = _run_script(script, traversed_home, args)
+                self.assertNotEqual(proc.returncode, 0, f'{script} {args} should fail')
+                self.assertNotIn('Traceback', proc.stderr)
+
+    def test_preexisting_insecure_sidecars_fail_closed_and_readonly_respects_private(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            priv = base / 'home'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            db_path = priv / 'mail.db'
+            Store(db_path, initialize=True)
+            for suffix in ('-wal', '-shm'):
+                (priv / ('mail.db' + suffix)).unlink(missing_ok=True)
+
+            for suffix in ('-wal', '-shm'):
+                sidecar = priv / ('mail.db' + suffix)
+                sidecar.write_bytes(b'')
+                for bad_mode in (0o644, 0o400, 0o4600):
+                    os.chmod(sidecar, bad_mode)
+                    try:
+                        if stat.S_IMODE(os.lstat(sidecar).st_mode) == bad_mode:
+                            with self.assertRaises(Fault):
+                                Store(db_path, initialize=True)
+                            ro = Store(db_path, initialize=False)
+                            info = ro.inspect(require_private=True)
+                            self.assertEqual(info['integrity'], 'insecure_permissions')
+                            with self.assertRaises(Fault), ro.read_tx():
+                                pass
+                    finally:
+                        os.chmod(sidecar, 0o600)
+                sidecar.unlink(missing_ok=True)
+
+    def test_doctor_does_not_open_sqlite_when_home_has_invalid_file_or_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / 'state'
+            _init_home(home)
+            for suffix in ('-wal', '-shm'):
+                (home / ('mail.db' + suffix)).unlink(missing_ok=True)
+
+            # Place an insecure 0644 extra file in MUSE_HOME while mail.db itself is 0600
+            extra = home / 'notes.txt'
+            extra.write_text('x', encoding='utf-8')
+            os.chmod(extra, 0o644)
+            try:
+                doc = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc.returncode, 1)
+                data = json.loads(doc.stdout)
+                self.assertFalse(data['private_files'])
+                self.assertEqual(data['integrity'], 'insecure_permissions')
+                self.assertFalse((home / 'mail.db-shm').exists())
+            finally:
+                extra.unlink()
+
+            # Place a symlink inside MUSE_HOME; doctor must still avoid opening SQLite
+            outside = base / 'outside.txt'
+            outside.write_text('x', encoding='utf-8')
+            os.chmod(outside, 0o600)
+            sym = home / 'extra.link'
+            os.symlink(outside, sym)
+            try:
+                doc = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc.returncode, 1)
+                data = json.loads(doc.stdout)
+                self.assertFalse(data['private_files'])
+                self.assertEqual(data['integrity'], 'insecure_permissions')
+                self.assertFalse((home / 'mail.db-shm').exists())
+            finally:
+                sym.unlink()
+
+    def test_read_time_oserror_converts_cleanly_to_fault_and_probe_system_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priv = Path(tmp) / 'priv'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            target = priv / 'secret.txt'
+            target.write_text('hello', encoding='utf-8')
+            os.chmod(target, 0o600)
+
+            with (
+                mock.patch('core.os.fstat', side_effect=OSError('simulated fstat failure')),
+                self.assertRaises(Fault) as ctx,
+            ):
+                read_private_regular_file(target, 'secret.txt')
+            self.assertNotIn('simulated fstat failure', str(ctx.exception))
+
+            with (
+                mock.patch('core.os.fdopen', side_effect=OSError('simulated fdopen failure')),
+                self.assertRaises(Fault) as ctx2,
+            ):
+                read_private_regular_file(target, 'secret.txt')
+            self.assertNotIn('simulated fdopen failure', str(ctx2.exception))
+
+            class _FailingReader:
+                def __enter__(self) -> _FailingReader:
+                    return self
+
+                def __exit__(self, *args: object) -> None:
+                    return None
+
+                def read(self, _size: int = -1) -> bytes:
+                    raise OSError('simulated read failure')
+
+            real_fdopen = os.fdopen
+
+            def _fake_fdopen(fd: int, *args: object, **kwargs: object) -> _FailingReader:
+                os.close(fd)
+                return _FailingReader()
+
+            with (
+                mock.patch('core.os.fdopen', side_effect=_fake_fdopen),
+                self.assertRaises(Fault) as ctx3,
+            ):
+                read_private_text_file(target, 'secret.txt')
+            self.assertNotIn('simulated read failure', str(ctx3.exception))
+            self.assertIsNotNone(real_fdopen)
+
+            with (
+                mock.patch('core.os.fdopen', side_effect=_fake_fdopen),
+                self.assertRaises(SystemExit) as sys_exc,
+            ):
+                probe._read_regular_file(target, 'secret.txt')
+            self.assertIn('Cannot read secret.txt', str(sys_exc.exception))
 
 
 if __name__ == '__main__':

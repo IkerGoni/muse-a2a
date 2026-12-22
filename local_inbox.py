@@ -86,18 +86,20 @@ def _iso_utc(ts: float | None) -> str | None:
 
 def is_private_path(path: str | Path, *, expect_dir: bool = False) -> bool:
     """Return True iff path is owned by current UID, non-symlink, non-hardlink, and private."""
+    if expect_dir:
+        try:
+            validate_private_dir(path, 'directory')
+        except Fault:
+            return False
+        return True
     try:
         st = os.lstat(path)
     except OSError:
         return False
     if stat.S_ISLNK(st.st_mode):
         return False
-    if expect_dir:
-        if not stat.S_ISDIR(st.st_mode) or (st.st_mode & 0o077):
-            return False
-    else:
-        if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o177) or st.st_nlink != 1:
-            return False
+    if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600 or st.st_nlink != 1:
+        return False
     return st.st_uid == os.geteuid()
 
 
