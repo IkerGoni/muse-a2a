@@ -9,7 +9,10 @@ Before starting, read [AGENTS.md](../AGENTS.md) and ensure the locked environmen
 Create a `0700` temporary `MUSE_HOME`, pick two free `127.0.0.1` ports, initialize configuration and scoped tokens, run the read-only `doctor` check, and start `bridge.py serve`:
 
 ```bash
-export MUSE_HOME="$(cd "$(mktemp -d)" && pwd -P)" && chmod 700 "$MUSE_HOME"
+tmp_home="$(mktemp -d)" || exit 1
+MUSE_HOME="$(cd -- "$tmp_home" && pwd -P)" || exit 1
+export MUSE_HOME
+chmod 700 "$MUSE_HOME"
 read -r MUSE_PORT MUSE_PEEK_PORT < <(python3 -c '
 import socket
 reserved = {8788, 18787, 28789}
@@ -36,7 +39,7 @@ uv run --locked python -B bridge.py serve
 
 Pass `--enable-local-inbox` to `bridge.py init` if you also want to test the opt-in local SQLite inbox (see [docs/local-inbox.md](local-inbox.md)).
 
-> **Troubleshooting (`state directory must not traverse a symlinked directory`):** Muse A2A enforces canonical, symlink-free `MUSE_HOME` paths at runtime (for example, macOS `mktemp -d` under `/var` traverses `/var -> /private/var`). Resolve the path with `cd ... && pwd -P` (or `realpath`) and ensure private permissions (`chmod 700 "$MUSE_HOME"` on directories and `chmod 600` on config, database, and token files).
+> **Troubleshooting (`state directory must not traverse a symlinked directory`):** Muse A2A enforces canonical, symlink-free `MUSE_HOME` paths at runtime (for example, macOS `mktemp -d` under `/var` traverses `/var -> /private/var`). Resolve the verified directory path with `cd -- "$dir" && pwd -P` (or `realpath`) and ensure private permissions (`chmod 700 "$MUSE_HOME"` on directories and `chmod 600` on config, database, and token files).
 
 ## 2. Submit, Peek, Claim, Reply, and Verify (Terminal 2)
 

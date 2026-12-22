@@ -14,7 +14,7 @@ This project follows PEP 440 / semantic-style versioning.
 - Enforced strict runtime private-storage checks across `core.py`, `bridge.py`, `local_inbox.py`, and `probe.py`: state and database directories must be exact `0700`, owned by the current UID, and must not be symlinks or traverse any symlinked ancestor directory; config, database, token, and SQLite sidecar files (`-wal`, `-shm`, rollback `-journal`) must be regular non-symlink, non-hardlinked (`st_nlink == 1`) files owned by the current UID with exact `0600` (or `0400` for read-only config/token files). Existing deployments with looser permissions or symlinked `MUSE_HOME` paths (such as macOS `/var -> /private/var`) must tighten permissions (`chmod 700` on directories, `chmod 600` on files) and use a canonical path (`realpath` or `pwd -P`) before starting `0.2.0rc3`.
 
 ### Fixed
-- Resolved temporary directories canonically (`.resolve()`) in `demo.py` and test fixtures, updated `docs/manual-verification.md` to use `cd "$(mktemp -d)" && pwd -P`, and added a symlinked-`TMPDIR` `bridge.py demo` regression test so macOS `/var -> /private/var` works without weakening `core.py`'s strict no-symlink-ancestor enforcement.
+- Resolved temporary directories canonically (`.resolve()`) in `demo.py` and test fixtures, updated `docs/manual-verification.md` to resolve `mktemp -d` via a fail-safe `pwd -P` sequence, and added a symlinked-`TMPDIR` `bridge.py demo` regression test so macOS `/var -> /private/var` works without weakening `core.py`'s strict no-symlink-ancestor enforcement.
 - Handled `drop_before` explicitly in `tests/test_audit_remediation.py`'s `_make_scripted_proxy` helper instead of relying on an unhandled `ValueError` in the handler thread.
 
 ### Changed

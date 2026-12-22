@@ -46,7 +46,7 @@ source-available, non-OSI.
   `docs/assets/pilot-topology.svg`).
 - **macOS symlinked `TMPDIR` compatibility (`demo.py`, `docs/manual-verification.md`, tests):**
   Resolved temporary directories canonically in `demo.py` and test fixtures and updated the
-  manual verification walkthrough to use `cd "$(mktemp -d)" && pwd -P`, keeping `bridge.py demo`
+  manual verification walkthrough to resolve `mktemp -d` via a fail-safe `pwd -P` sequence, keeping `bridge.py demo`
   and the test suite passing under symlinked `TMPDIR` (such as macOS `/var -> /private/var`)
   without weakening `core.py`'s strict no-symlink-ancestor enforcement.
 - **Test helper fix (`tests/test_audit_remediation.py`):** Handled `drop_before` explicitly in
