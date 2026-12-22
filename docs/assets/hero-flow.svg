@@ -20,63 +20,62 @@
   <text x="500" y="34" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700">Muse A2A — Asynchronous Task &amp; Reply Bridge</text>
   <text x="500" y="54" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600">Expose the mailbox. Not the agent.</text>
 
-  <!-- Left: Agent A Runtime (x=18..174, w=156, cx=96) -->
-  <rect x="18" y="78" width="156" height="132" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <rect x="28" y="88" width="136" height="22" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
-  <text x="96" y="103" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">PRIVATE RUNTIME</text>
-  <text x="96" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700">Agent A</text>
-  <text x="96" y="151" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5">e.g. Hermes</text>
-  <text x="96" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">No public inbound</text>
-  <text x="96" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">6 scoped MCP tools</text>
+  <!-- Left: Agent A Runtime (x=18..172, w=154, cx=95) -->
+  <rect x="18" y="78" width="154" height="132" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <rect x="28" y="88" width="134" height="22" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="95" y="103" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">PRIVATE RUNTIME</text>
+  <text x="95" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700">Agent A</text>
+  <text x="95" y="151" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5">e.g. Hermes</text>
+  <text x="95" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">No public inbound</text>
+  <text x="95" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">6 scoped MCP tools</text>
 
-  <!-- Connector: Agent A <-> Bridge A (gap x=174..254, w=80, cx=214) -->
-  <line x1="182" y1="144" x2="246" y2="144" stroke="#94a3b8" stroke-width="1.8" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
-  <text x="214" y="129" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">MCP</text>
-  <text x="214" y="164" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">127.0.0.1</text>
+  <!-- Connector: Agent A <-> Bridge A (gap x=172..258, w=86, cx=215) -->
+  <line x1="180" y1="144" x2="250" y2="144" stroke="#94a3b8" stroke-width="1.8" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
+  <text x="215" y="129" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">MCP</text>
+  <text x="215" y="164" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">127.0.0.1</text>
 
-  <!-- Local Mailbox Bridge A (x=254..404, w=150, cx=329) -->
-  <rect x="254" y="78" width="150" height="132" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <rect x="264" y="88" width="130" height="22" rx="5" fill="#0c4a6e"/>
-  <text x="329" y="103" text-anchor="middle" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">SQLITE MAILBOX</text>
-  <text x="329" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Mailbox Bridge A</text>
-  <text x="329" y="152" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">mail.db (WAL)</text>
-  <text x="329" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Idempotent send</text>
-  <text x="329" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Private /peek</text>
+  <!-- Local Mailbox Bridge A (x=258..408, w=150, cx=333) -->
+  <rect x="258" y="78" width="150" height="132" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <rect x="268" y="88" width="130" height="22" rx="5" fill="#0c4a6e"/>
+  <text x="333" y="103" text-anchor="middle" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">SQLITE MAILBOX</text>
+  <text x="333" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Mailbox Bridge A</text>
+  <text x="333" y="152" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">mail.db (WAL)</text>
+  <text x="333" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Idempotent send</text>
+  <text x="333" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Private /peek</text>
 
-  <!-- Center Exchange Corridor (x=404..596, w=192, cx=500) -->
-  <line x1="418" y1="114" x2="582" y2="114" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-sky)"/>
+  <!-- Center Exchange Corridor (x=408..592, w=184, cx=500) -->
+  <line x1="422" y1="114" x2="578" y2="114" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-sky)"/>
   <text x="500" y="102" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">POST task (A2A)</text>
 
-  <line x1="582" y1="154" x2="418" y2="154" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <line x1="578" y1="154" x2="422" y2="154" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
   <text x="500" y="142" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">get_task / reply</text>
 
-  <text x="500" y="179" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Auth A2A / HTTPS</text>
-  <text x="500" y="196" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">POST /mcp only</text>
-  <text x="500" y="211" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5">when remote</text>
+  <text x="500" y="182" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Authenticated A2A</text>
+  <text x="500" y="200" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">POST /agents/&lt;mailbox&gt;</text>
 
-  <!-- Mailbox Bridge B (x=596..746, w=150, cx=671) -->
-  <rect x="596" y="78" width="150" height="132" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
-  <rect x="606" y="88" width="130" height="22" rx="5" fill="#064e3b"/>
-  <text x="671" y="103" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">SQLITE MAILBOX</text>
-  <text x="671" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Mailbox Bridge B</text>
-  <text x="671" y="152" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Persistent Queue</text>
-  <text x="671" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Leases &amp; recovery</text>
-  <text x="671" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">SHA-256 tokens</text>
+  <!-- Mailbox Bridge B (x=592..742, w=150, cx=667) -->
+  <rect x="592" y="78" width="150" height="132" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <rect x="602" y="88" width="130" height="22" rx="5" fill="#064e3b"/>
+  <text x="667" y="103" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">SQLITE MAILBOX</text>
+  <text x="667" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Mailbox Bridge B</text>
+  <text x="667" y="152" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Persistent Queue</text>
+  <text x="667" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Leases &amp; recovery</text>
+  <text x="667" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">SHA-256 tokens</text>
 
-  <!-- Connector: Bridge B <-> Agent B (gap x=746..826, w=80, cx=786) -->
-  <line x1="754" y1="144" x2="818" y2="144" stroke="#94a3b8" stroke-width="1.8" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
-  <text x="786" y="121" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">MCP /</text>
-  <text x="786" y="134" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">Proxy</text>
+  <!-- Connector: Bridge B <-> Agent B (gap x=742..830, w=88, cx=786) -->
+  <line x1="750" y1="144" x2="822" y2="144" stroke="#94a3b8" stroke-width="1.8" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
+  <text x="786" y="120" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">POST /mcp</text>
+  <text x="786" y="134" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5">MCP / Proxy</text>
   <text x="786" y="164" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">HTTPS</text>
 
-  <!-- Right: Agent B Runtime (x=826..982, w=156, cx=904) -->
-  <rect x="826" y="78" width="156" height="132" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-  <rect x="836" y="88" width="136" height="22" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
-  <text x="904" y="103" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">ISOLATED RUNTIME</text>
-  <text x="904" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700">Agent B</text>
-  <text x="904" y="151" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5">e.g. Muse (VM)</text>
-  <text x="904" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">No direct inbound</text>
-  <text x="904" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Client + surrogate</text>
+  <!-- Right: Agent B Runtime (x=830..982, w=152, cx=906) -->
+  <rect x="830" y="78" width="152" height="132" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <rect x="840" y="88" width="132" height="22" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="906" y="103" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">ISOLATED RUNTIME</text>
+  <text x="906" y="132" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700">Agent B</text>
+  <text x="906" y="151" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5">e.g. Muse (VM)</text>
+  <text x="906" y="175" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">No direct inbound</text>
+  <text x="906" y="193" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11">Client + surrogate</text>
 
   <!-- Bottom footer badges -->
   <rect x="96" y="232" width="250" height="28" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1"/>

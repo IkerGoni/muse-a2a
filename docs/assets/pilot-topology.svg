@@ -63,7 +63,7 @@
   <text x="437" y="260" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5">/agents/*, GET</text>
 
   <!-- Dedicated HTTPS Tunnel Edge (x=528..652, w=124, cx=590) -->
-  <line x1="498" y1="217" x2="524" y2="217" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#p-arrow-amber)"/>
+  <line x1="500" y1="217" x2="522" y2="217" stroke="#fbbf24" stroke-width="1.8" marker-start="url(#p-arrow-amber)" marker-end="url(#p-arrow-amber)"/>
   <rect x="528" y="158" width="124" height="118" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.4"/>
   <text x="590" y="183" text-anchor="middle" fill="#fbbf24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">HTTPS Edge</text>
   <text x="590" y="204" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">TLS :443</text>
