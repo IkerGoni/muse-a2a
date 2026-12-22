@@ -83,6 +83,7 @@ RELEASE_MANIFEST: tuple[str, ...] = (
     'tests/test_local_inbox.py',
     'tests/test_mcp_client.py',
     'tests/test_peek_runner.py',
+    'tests/test_private_storage.py',
     'tests/test_release.py',
     'uv.lock',
 )
