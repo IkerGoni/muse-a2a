@@ -304,7 +304,7 @@ class Wire(unittest.TestCase):
             {
                 'protocolVersion': '2025-11-25',
                 'capabilities': {},
-                'clientInfo': {'name': 'test', 'version': '0.2.0rc1'},
+                'clientInfo': {'name': 'test', 'version': '0.2.0rc3'},
             },
         )
         self.assertEqual(result['protocolVersion'], '2025-11-25')
@@ -1194,13 +1194,14 @@ class OutgoingPreacceptanceRejection(unittest.TestCase):
                 with mock.patch.object(peer, 'RPC_TIMEOUT', timeout):
                     with self.assertRaises(Fault) as ctx:
                         asyncio.run(outbound(db, cfg, 'muse', args))
+                mid = seen[-1]['mid']
                 self.assertEqual(
                     str(ctx.exception),
-                    'Peer unavailable or invalid response. Check peer before retry.',
+                    'Peer unavailable or invalid response. Check peer before retry. '
+                    f'Reconcile with peer using messageId {mid}',
                     idem,
                 )
                 self.assertEqual(len(seen), before + 1, idem)
-                mid = seen[-1]['mid']
                 with db.read_tx() as conn:
                     row = conn.execute(
                         'SELECT mid, result FROM outgoing WHERE idem=?', (idem,)

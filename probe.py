@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> None:
         description='Send a synthetic loopback connectivity probe or query its task status.'
     )
     parser.add_argument('--get', metavar='TASK_ID')
+    parser.add_argument('--actor', default=None, help='Sender actor name (defaults to config peer)')
     args = parser.parse_args(argv)
 
     home = Path(os.getenv('MUSE_HOME', 'state'))
@@ -54,10 +55,14 @@ def main(argv: list[str] | None = None) -> None:
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         raise SystemExit('Invalid config.json; run bridge.py doctor --json') from None
 
-    key = _read_regular_file(home / 'hermes.a2a.token', 'hermes.a2a.token').strip()
+    raw_actor = args.actor if args.actor is not None else cfg.get('peer', 'hermes')
+    if not isinstance(raw_actor, str) or not re.fullmatch(r'[a-z0-9_-]{1,48}', raw_actor):
+        raise SystemExit('Invalid actor; expected [a-z0-9_-]{1,48}')
+    token_name = f'{raw_actor}.a2a.token'
+    key = _read_regular_file(home / token_name, token_name).strip()
     if not key:
         raise SystemExit(
-            'Missing or empty hermes.a2a.token; check MUSE_HOME or issue an a2a token'
+            f'Missing or empty {token_name}; check MUSE_HOME or issue an a2a token'
         )
 
     url = loopback_url(target, port, '/agents/' + mailbox)

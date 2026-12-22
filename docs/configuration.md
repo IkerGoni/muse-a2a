@@ -20,11 +20,11 @@ See [docs/examples/config.example.json](examples/config.example.json) for a synt
 | `port` | `int` | `8788` | API listener port (`1024..65535`, must differ from `peek_port`). |
 | `peek_port` | `int` | `18787` | `/peek` listener port (`1024..65535`). |
 | `cloudflare` | `bool` | `false` | Set `true` only behind a trusted Cloudflare connector that controls `CF-Connecting-IP`. |
-| `mailbox` | `string` | `"muse"` | Path slug matching `[a-z0-9_-]+`. |
+| `mailbox` | `string` | `"muse"` | Path slug matching `[a-z0-9_-]{1,48}` (set via `bridge.py init --mailbox`). |
 | `secret` | `string` | 64 lowercase hex chars | HMAC key for `/peek` activity markers. Must match `[0-9a-f]{64}`; placeholders and malformed values are rejected **before** binding listeners. |
-| `peer` | `string` | `"hermes"` | Outbound remote A2A peer alias. |
+| `peer` | `string` | `"hermes"` | Outbound remote A2A peer alias matching `[a-z0-9_-]{1,48}` (set via `bridge.py init --peer`, must differ from `mailbox`). |
 | `peer_url` | `string` | `""` | Trusted remote JSON-RPC endpoint URL (HTTPS or loopback HTTP), not the agent card URL. |
-| `lease_seconds` | `int` | `600` | Claim lease lifetime (`> 0`). |
+| `lease_seconds` | `int` | `600` | Claim lease lifetime (`> 0`). No automatic lease renewal; increase for long-running research tasks. |
 | `max_expiries` | `int` | `5` | Expired leases before task moves to `dead` (`TASK_STATE_FAILED`). |
 | `retention_days` | `int` | `7` | Retention period for completed/dead `jobs` and confirmed `outgoing` rows (`result IS NOT NULL`) in `mail.db`. Unconfirmed `outgoing` rows (`result IS NULL`) are exempt from automatic expiry until explicit reconciliation (no message bodies retained). |
 | `max_pending` | `int` | `1000` | Maximum active (`pending` + `claimed`) jobs in `mail.db` (`1..100000`; optional in legacy `0.1.0` configs). Idempotent retries still succeed when full; `/peek` is read-only and bounded by `max_pending`. |
@@ -33,7 +33,9 @@ See [docs/examples/config.example.json](examples/config.example.json) for a synt
 
 ## Stepwise Outbound Peer Setup
 
-1. **Confirm the trusted JSON-RPC endpoint:** Fetch or inspect the peer's Agent Card locally and copy its JSON-RPC endpoint URL (not the `agent-card.json` URL). It must use HTTPS, or plain HTTP on loopback (`127.0.0.1` / `::1`) only, with no embedded credentials, fragments, whitespace, or control characters.
+All `mcp` tokens on one bridge share a single inbound queue (not per-recipient isolation), and `local_inbox` is one-way durable storage (not another agent). Independent two-way initiation requires compatible receiving A2A endpoints on both sides. Connector-only MCP clients require a human-provisioned reachable HTTPS `/mcp` URL (matching `public_url` and `Origin` checks) plus secure out-of-band Bearer token injection — never cross-machine loopback.
+
+1. **Confirm the trusted JSON-RPC endpoint:** Have the human operator independently verify the peer's receiving A2A JSON-RPC endpoint URL (`/agents/<mailbox>`, not the `agent-card.json` URL). It must use HTTPS, or plain HTTP on loopback (`127.0.0.1` / `::1`) only when both bridges run on the same host, with no embedded credentials, fragments, whitespace, or control characters.
 2. **Provision the outbound Bearer token privately (`0600`):** Write the peer-issued token to `<MUSE_HOME>/peer.token` without putting it in shell history or printing it:
 
    ```bash
@@ -49,8 +51,8 @@ See [docs/examples/config.example.json](examples/config.example.json) for a synt
 
 3. **Update `<MUSE_HOME>/config.json`:** Set `"peer"` (alias, e.g. `"hermes"`) and `"peer_url"` (trusted JSON-RPC endpoint), keeping file permissions `0600`.
 4. **Restart `bridge.py serve`:** Configuration and `peer.token` are loaded at process startup.
-5. **Verify locally (no network call):** Run `uv run --locked python -B bridge.py doctor --json` and confirm `"peer_ready": true` and `"private_files": true`. (`peer_ready` verifies configuration presence only.)
-6. **Send a synthetic check:** Call MCP `send_message` with `to=<peer>`, `effects="none"`, a unique `idempotencykey`, and synthetic text, then poll `get_task` with the returned `task.id`. Do not retry unconfirmed sends under a new key.
+5. **Verify locally (no network call):** Run `uv run --locked python -B bridge.py doctor --json` and confirm `"mailbox"`, `"peer"`, `"peer_ready": true`, and `"private_files": true`. (`peer_ready` verifies configuration presence only.)
+6. **Send a synthetic check:** Call MCP `send_message` with `to=<peer>`, `effects="none"`, a unique `idempotencykey`, and synthetic text, then poll `get_task` with the returned `task.id`. Do not retry unconfirmed sends under a new key. (For `probe.py` against a bridge initialized with a custom `--peer`, pass `--actor <peer>` or let it default to `config.json` `peer`.)
 
 ## Opt-In `local_inbox` Keys
 

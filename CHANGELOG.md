@@ -3,6 +3,43 @@
 All notable changes to Muse A2A are documented in this file.
 This project follows PEP 440 / semantic-style versioning.
 
+## [0.2.0rc3] - Unreleased
+
+### Added
+- Optional keyword-only `surrogate_provider` entry point on `mcp_client.main(..., surrogate_provider=...)` so thin fixed platform adapters reuse 100% of the official CLI, exit codes, fail-closed `env-proxy` checks, and state guards without duplicating dispatch or loading arbitrary dynamic plugins (`mcp_client.py`, `tests/test_mcp_client.py`).
+- Release notes for `0.2.0rc3` (`docs/release-notes-0.2.0rc3.md`) and a step-by-step Topology C walkthrough in `docs/topologies.md`.
+
+### Fixed
+- Handled `drop_before` explicitly in `tests/test_audit_remediation.py`'s `_make_scripted_proxy` helper instead of relying on an unhandled `ValueError` in the handler thread.
+
+### Changed
+- Updated English release docs (`README.md`, `AGENTS.md`, `docs/agent-onboarding.md`, `docs/muse-integration.md`, `docs/topologies.md`, `docs/installation.md`, `docs/deployment.md`, `docs/protocol.md`, `docs/troubleshooting.md`, `docs/local-inbox.md`, `docs/security.md`, `SECURITY.md`) to clarify exact `task_id` human-approval pauses (removing fixed 60s total caps across human pauses), minimized receipts in `client-state.db`, never releasing uncertain replies, N1/N2/N5 timeout caveats, macOS Python 3.11+ / `zsh` quoting notes, independent SHA-256 verification before extraction, stdlib client vs. bridge runtime profiles, native Hermes six-tool allowlist, POST-only HTTPS `/mcp`, Muse safe connector registration form, manual `get_task` vs. `/peek`, keeping `/peek` private, fail-closed external wake adapters (malformed/empty output must never wake), and honest verification scope (RC2 supervised synthetic `effects="none"` both directions reported with noted missing cross-side observation on Muse-side `get_task` read and untested live `inbox_release`; no automated wake, production, `launchd`, or live RC3 claim).
+- Bumped package/client/service version strings to `0.2.0rc3` across `pyproject.toml`, `uv.lock` (package version only), `server.py`, `peer.py`, `mcp_client.py`, `peek_runner.py`, `demo.py`, `test_http.py`, `muse-a2a.service`, `.github/ISSUE_TEMPLATE/bug_report.md`, `scripts/extract_release_zip.py`, `scripts/build_release_zip.py`, and tests.
+
+## [0.2.0rc2] - Unreleased
+
+### Added
+- Optional lightweight stdlib MCP Streamable HTTP (`2025-11-25`) client (`mcp_client.py`) covering the exact six existing business tools, JSON and SSE responses, `Mcp-Session-Id`, strict timeouts and response caps, redirect refusal, separate `token_file` (`ProxyHandler({})`) and `surrogate` (`ProxyHandler()`, HTTPS DNS port `443` only) authorization boundaries, private WAL lease/reply/outbound guards, and reconciliation (`--reconcile`).
+- Optional credential-free one-shot `/peek` runner (`peek_runner.py`) reusing `hook.tick(...)` with `flock` locking, atomic `0600` state persistence, `--dry-run`, redirect refusal, and deterministic clock support.
+- Parameterized `bridge.py init --mailbox <M> --peer <P>` with strict identity validation, conflict checks (including `local` with `--enable-local-inbox`), refusal to overwrite existing state, and atomic cleanup of partial initialization artifacts.
+- Optional `--actor` flag on `probe.py` (defaults to configured `peer`).
+- Canonical pure-Python fail-closed ZIP verifier and extractor (`scripts/extract_release_zip.py`) supporting independent `--sha256` and exact-filename `--checksum-file`, clearing inherited SGID bits, enforcing `0700` dirs / `0600` files (`0700` on executable `scripts/*`), and avoiding nested roots.
+- Documentation for deployment topologies including Topology C (`docs/topologies.md`), Muse integration and unresolved native platform requirements (`docs/muse-integration.md`), service lifecycle (foreground, supervised, optional macOS `launchd`, Linux `systemd`), and `0.2.0rc2` release notes (`docs/release-notes-0.2.0rc2.md`).
+- Acceptance and end-to-end tests: `tests/test_mcp_client.py`, `tests/test_bridge_init.py`, `tests/test_peek_runner.py`, `tests/test_e2e_reference.py`, and `tests/test_audit_remediation.py`.
+
+### Fixed (Audit Remediation R1)
+- Enabled explicit same-key, same-arguments outbound recovery (`send_message` optional `reconcile` boolean, excluded from request fingerprint and A2A metadata) reusing the stored original `messageId` for receiver-offline and lost-response reconciliation, and reported `messageId` on the first ambiguous failure (`peer.py`, `server.py`, `mcp_client.py`).
+- Added hybrid thread + OS byte-range operation locks (`fcntl.lockf`, auto-released on `SIGKILL`) so interrupted replies recover safely on identical retry (`mcp_client.py`).
+- Enforced encoded UTF-8 `131072`-byte request sizing (`ensure_ascii=False`), raised default client response cap to `1048576` bytes with `ensure_ascii=False` server `content` text, initialized sessions before reserving fresh outbound/reply state, and treated HTTP `413` and `connection_refused` as definitive preacceptance failures.
+- Made `SurrogateConnectorAuthorizer` default `env_proxy` mode fail closed (`EXIT_CONFIG` / `proxy_required`) when `HTTPS_PROXY` is missing or bypassed by `NO_PROXY`, adding explicit `--surrogate-transport transparent-egress` opt-in and non-secret `doctor` proxy diagnostics.
+- Added explicit product `User-Agent` headers (`muse-a2a-client/0.2.0rc2`, `muse-a2a-bridge/0.2.0rc2`, `muse-a2a-peek/0.2.0rc2`) and updated HTTP `403` diagnostics to mention server or edge proxy.
+- Enforced total wall-clock read deadlines (`read1` + socket timeout update), caught JSON `RecursionError`, skipped empty SSE heartbeat `data:` events, updated `.github/ISSUE_TEMPLATE/bug_report.md` to `0.2.0rc2`, and documented `/peek` outbound-reply and `lease_seconds` limits.
+
+### Changed
+- Added non-secret `mailbox` and `peer` routing metadata fields to `bridge.py doctor --json`.
+- Updated `AGENTS.md`, `README.md` (four copyable prompts including troubleshooting), `docs/installation.md` (canonical ZIP procedure, minimal `uv` bootstrap, Python download note, client-only vs runtime-only vs dev profiles), `docs/agent-onboarding.md`, `SECURITY.md` (8-step safe credential recovery runbook), `docs/security.md`, `docs/deployment.md`, `docs/configuration.md`, `docs/protocol.md`, `docs/architecture.md`, `docs/troubleshooting.md`, `docs/local-inbox.md`, `pyproject.toml`, `uv.lock` (package version only), `server.py`, `demo.py`, and `muse-a2a.service` to `0.2.0rc2`.
+- Added `mcp_client.py` and `peek_runner.py` to `Dockerfile` and `.dockerignore` (preserving exact 1-for-1 allowlist sync) and expanded `RELEASE_MANIFEST` in `scripts/build_release_zip.py`.
+
 ## [0.2.0rc1] - Unreleased
 
 ### Added

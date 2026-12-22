@@ -63,7 +63,7 @@ Exported files are written atomically with mode `0600`, fsynced (file and parent
 1. Set `"enabled": false` or remove the `local_inbox` (or `director_inbox`) block in `<MUSE_HOME>/config.json`.
 2. Restart `bridge.py serve`.
 3. Verify with `bridge.py doctor --json` that no local inbox block is reported.
-4. On `0.2.0rc1`, prior local task IDs recorded in `outgoing_dest` return `Destination unavailable` (and expired ones return `Unknown remote task`) without ever forwarding to `peer_url`. **Code-downgrade caveat:** reverting code to `0.1.0` ignores `outgoing_dest`, so any remaining local task IDs in `outgoing` would be forwarded to `peer_url` unless expired or deleted via `outgoing_dest` before downgrading (see [docs/deployment.md](deployment.md#rollback)).
+4. On `0.2.0rc3` (and `0.2.0rc2`), prior local task IDs recorded in `outgoing_dest` return `Destination unavailable` (and expired ones return `Unknown remote task`) without ever forwarding to `peer_url`. **Code-downgrade caveat:** reverting code to `0.1.0` ignores `outgoing_dest`, so any remaining local task IDs in `outgoing` would be forwarded to `peer_url` unless expired or deleted via `outgoing_dest` before downgrading (see [docs/deployment.md](deployment.md#rollback)).
 5. Optionally archive or delete `<MUSE_HOME>/local-inbox/` (or `director-inbox/`) and export directories.
 
 ## Limitations

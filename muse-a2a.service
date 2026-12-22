@@ -1,5 +1,5 @@
 [Unit]
-Description=Muse A2A 0.2.0rc1 mailbox
+Description=Muse A2A 0.2.0rc3 mailbox
 After=network.target
 
 [Service]

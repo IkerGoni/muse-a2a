@@ -226,7 +226,7 @@ def run_demo() -> dict[str, object]:
                 {
                     'protocolVersion': '2025-11-25',
                     'capabilities': {},
-                    'clientInfo': {'name': 'demo', 'version': '0.2.0rc1'},
+                    'clientInfo': {'name': 'demo', 'version': '0.2.0rc3'},
                 },
                 mcp_token,
             )

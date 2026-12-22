@@ -21,7 +21,7 @@ from core import Fault, Store, check, digest, has_control_chars, normalize_messa
 from peer import LocalInboxProtocol, outbound, poll
 
 VERSION = '2025-11-25'
-INFO = {'name': 'muse-a2a', 'version': '0.2.0rc1'}
+INFO = {'name': 'muse-a2a', 'version': '0.2.0rc3'}
 TOOLS: dict[str, dict[str, object]] = {}
 
 
@@ -39,6 +39,8 @@ def tool(name: str, description: str, required: str = '', optional: str = '') ->
             subject={'type': 'object'},
             effects={'type': 'string', 'enum': ['none', 'external']},
         )
+    if 'reconcile' in props:
+        props['reconcile'] = {'type': 'boolean'}
     if 'artifacts' in props:
         props['artifacts'] = {'type': 'array', 'items': {'type': 'object'}}
     TOOLS[name] = {
@@ -81,7 +83,7 @@ tool(
     'Send text to a configured peer alias. Use a unique stable key. Never send secrets. '
     'Require human approval for external actions.',
     'to text idempotencykey',
-    'subject effects correlationid causationid traceparent',
+    'subject effects correlationid causationid traceparent reconcile',
 )
 tool(
     'get_task',
@@ -109,6 +111,7 @@ def validate(name: object, args: object) -> dict[str, object]:
         'string': str,
         'object': dict,
         'array': list,
+        'boolean': bool,
     }
     for key, val in args.items():
         spec = props[key]
@@ -390,7 +393,9 @@ def apps(
                         local_inbox=inbox,
                     )
                     result = {
-                        'content': [{'type': 'text', 'text': json.dumps(value)}],
+                        'content': [
+                            {'type': 'text', 'text': json.dumps(value, ensure_ascii=False)}
+                        ],
                         'structuredContent': value,
                     }
                 except Fault as exc:

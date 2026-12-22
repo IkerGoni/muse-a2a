@@ -14,7 +14,7 @@ assignees: []
 
 ## Environment
 
-- Muse A2A version: `0.2.0rc1`
+- Muse A2A version: `0.2.0rc3`
 - Python version:
 - OS:
 - Install method (`uv` clone / ZIP / systemd / Docker Compose):

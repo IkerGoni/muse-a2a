@@ -1,13 +1,15 @@
 # Security Model and Hardening
 
-This document summarizes the threat model, controls, and operator responsibilities for Muse A2A `0.2.0rc1`. For reporting vulnerabilities and rotation steps, see [SECURITY.md](../SECURITY.md).
+This document summarizes the threat model, controls, and operator responsibilities for Muse A2A `0.2.0rc3`. For reporting vulnerabilities and the 8-step safe credential recovery runbook, see [SECURITY.md](../SECURITY.md).
 
 ## Threat Model
 
 | Threat | Mitigation | Residual Risk / Operator Duty |
 |---|---|---|
 | Unauthorized API access | Separate `mcp` and `a2a` Bearer tokens stored as SHA-256 digests (`tokens` table); immediate revocation; `Origin` header check. | Static Bearer tokens must be stored securely in client config and rotated if leaked. |
-| Cross-sender data leakage | A2A `GetTask` and MCP `get_task` filter strictly by authenticated actor; `/peek` emits HMAC marker only. | All `mcp` tokens share one mailbox queue by design; issue distinct actors per principal. |
+| Cross-sender data leakage | A2A `GetTask` and MCP `get_task` filter strictly by authenticated actor; `/peek` emits HMAC marker only. | All `mcp` tokens share one mailbox queue by design; `/peek` still reveals activity timing to reachable callers. |
+| Credential/proxy mix-up (`mcp_client.py`) | `token_file` disables env proxies (`ProxyHandler({})`); `surrogate` preserves platform egress proxy (`ProxyHandler()`) and enforces HTTPS DNS port `443` only; redirects refused. | Do not disable platform egress proxies or persist platform surrogates on disk. |
+| Diagnostic/CLI secret exposure | `doctor`, `healthcheck`, `init`, `token`, `mcp_client.py`, and `peek_runner.py` never output tokens, token prefixes/suffixes, `secret`, Authorization headers, leases, or task bodies. | Never pass secrets or message bodies as CLI process arguments; use `--token-file`, `--text-stdin`, or `0600` `--text-file`. |
 | Prompt injection via tasks | `AGENTS.md`, tool descriptions, and export headers label all task payloads untrusted data only. | Bridge cannot enforce approval policies inside remote LLM agents; clients must enforce human approval for external effects. |
 | SSRF / redirect abuse | Outbound `peer_url` requires HTTPS or loopback HTTP, no userinfo/fragments/whitespace/control chars; `httpx.AsyncClient(trust_env=False, follow_redirects=False)`. | Operator must verify the trusted peer endpoint before setting `peer_url`. |
 | Local file disclosure or link attacks | `0700` dirs, `0600` regular files, `UMask=0077`, `O_CREAT \| O_EXCL \| O_NOFOLLOW`, `fchmod`, rejection of symlinks and hardlinks (`st_nlink != 1`), UID ownership checks. | SQLite files and `config.json` are plaintext on disk; encrypt host volumes and backups. |

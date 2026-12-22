@@ -18,7 +18,7 @@ RUN python -c "import tomllib; from pathlib import Path; lock=tomllib.loads(Path
     && pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.txt \
     && rm -f /tmp/requirements.txt
 
-COPY bridge.py core.py server.py peer.py local_inbox.py director_inbox.py probe.py hook.py demo.py test_core.py test_http.py ./
+COPY bridge.py core.py server.py peer.py local_inbox.py director_inbox.py mcp_client.py peek_runner.py probe.py hook.py demo.py test_core.py test_http.py ./
 
 USER 10001:10001
 

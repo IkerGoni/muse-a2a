@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import socket
 import sqlite3
@@ -27,6 +28,65 @@ from server import INFO, apps
 
 HOME = Path(os.getenv('MUSE_HOME', 'state'))
 CONFIG = HOME / 'config.json'
+IDENTITY_RE = re.compile(r'^[a-z0-9_-]{1,48}$')
+_EXISTING_STATE_NAMES = frozenset(
+    {'mail.db', 'mail.db-wal', 'mail.db-shm', 'local-inbox', 'director-inbox'}
+)
+
+
+def _validate_identity(value: object, label: str) -> str:
+    check(isinstance(value, str) and bool(IDENTITY_RE.fullmatch(value)), f'Invalid {label}')
+    assert isinstance(value, str)
+    return value
+
+
+def _check_init_home(home: Path, config_path: Path) -> None:
+    if not os.path.lexists(home):
+        return
+    st = os.lstat(home)
+    check(
+        not stat.S_ISLNK(st.st_mode)
+        and stat.S_ISDIR(st.st_mode)
+        and (st.st_mode & 0o077) == 0
+        and st.st_uid == os.geteuid(),
+        'State directory must be a private 0700 directory owned by the current user',
+    )
+    check(not os.path.lexists(config_path), 'Already initialized')
+    for entry in home.iterdir():
+        if entry.name in _EXISTING_STATE_NAMES or entry.name.endswith('.token'):
+            raise Fault(
+                'State directory already contains existing runtime files; '
+                'inspect with doctor or use a fresh directory'
+            )
+
+
+def _cleanup_init_artifacts(
+    home: Path,
+    before_entries: set[str],
+    *,
+    created_home: bool,
+) -> None:
+    if not os.path.lexists(home):
+        return
+    try:
+        for entry in list(home.iterdir()):
+            if entry.name in before_entries:
+                continue
+            try:
+                st = os.lstat(entry)
+                if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    entry.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    if created_home:
+        try:
+            home.rmdir()
+        except OSError:
+            pass
 
 
 def private(path: Path, data: str) -> None:
@@ -84,7 +144,7 @@ def token(
     *,
     home: Path | None = None,
 ) -> dict[str, object]:
-    check(re.fullmatch(r'[a-z0-9_-]{1,48}', actor), 'Invalid actor')
+    _validate_identity(actor, 'actor')
     check(scope in ('mcp', 'a2a'), 'Invalid scope')
     base = HOME if home is None else home
     path = base / f'{actor}.{scope}.token'
@@ -351,6 +411,8 @@ def _build_parser() -> argparse.ArgumentParser:
             p.add_argument('--public-url')
             p.add_argument('--port', type=int, default=8788)
             p.add_argument('--peek-port', type=int, default=18787)
+            p.add_argument('--mailbox', default='muse')
+            p.add_argument('--peer', default='hermes')
             p.add_argument('--enable-local-inbox', action='store_true')
         if name == 'token':
             p.add_argument('op', choices=['add', 'revoke'])
@@ -374,10 +436,14 @@ def main(argv: list[str] | None = None) -> None:
     home = HOME
     config_path = home / 'config.json'
     if args.action == 'init':
-        if not os.path.lexists(home):
-            home.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(home, 0o700)
-        check(not os.path.lexists(config_path), 'Already initialized')
+        mailbox = _validate_identity(args.mailbox, 'mailbox')
+        peer = _validate_identity(args.peer, 'peer')
+        check(mailbox != peer, 'Mailbox and peer identities must differ')
+        if args.enable_local_inbox:
+            check(
+                'local' not in (mailbox, peer),
+                'Local inbox default alias conflicts with mailbox or peer',
+            )
         check(
             args.port != args.peek_port
             and 1024 <= args.port <= 65535
@@ -391,14 +457,17 @@ def main(argv: list[str] | None = None) -> None:
             else (default_url if args.non_interactive else input('Public HTTPS origin: '))
         )
         check(safe_url(url), 'Use HTTPS or loopback')
+        _check_init_home(home, config_path)
+        created_home = not os.path.lexists(home)
+        before_entries = set() if created_home else {entry.name for entry in home.iterdir()}
         init_cfg: dict[str, object] = {
             'public_url': url.rstrip('/'),
             'port': args.port,
             'peek_port': args.peek_port,
             'cloudflare': False,
-            'mailbox': 'muse',
+            'mailbox': mailbox,
             'secret': secrets.token_hex(32),
-            'peer': 'hermes',
+            'peer': peer,
             'peer_url': '',
             'lease_seconds': 600,
             'max_expiries': 5,
@@ -407,7 +476,41 @@ def main(argv: list[str] | None = None) -> None:
         }
         if args.enable_local_inbox:
             init_cfg['local_inbox'] = {'enabled': True}
-        private(config_path, json.dumps(init_cfg, indent=2))
+        try:
+            if created_home:
+                home.mkdir(mode=0o700, parents=True, exist_ok=True)
+                os.chmod(home, 0o700)
+            private(config_path, json.dumps(init_cfg, indent=2))
+            cfg = _load_validated_config(home)
+            lease_seconds = cfg['lease_seconds']
+            max_expiries = cfg['max_expiries']
+            retention_days = cfg['retention_days']
+            max_pending = cfg['max_pending']
+            assert (
+                isinstance(lease_seconds, int)
+                and isinstance(max_expiries, int)
+                and isinstance(retention_days, int)
+                and isinstance(max_pending, int)
+            )
+            db = Store(
+                home / 'mail.db',
+                lease_seconds,
+                max_expiries,
+                retention_days,
+                initialize=True,
+                max_pending=max_pending,
+            )
+            output_init = [
+                token(db, mailbox, 'mcp', home=home),
+                token(db, peer, 'a2a', home=home),
+            ]
+            if args.enable_local_inbox:
+                load_local_inbox(cfg, home, strict=True)
+        except BaseException:
+            _cleanup_init_artifacts(home, before_entries, created_home=created_home)
+            raise
+        print(json.dumps(output_init, indent=None if args.json else 2))
+        return
 
     cfg = _load_validated_config(home)
     if args.action == 'healthcheck':
@@ -443,6 +546,8 @@ def main(argv: list[str] | None = None) -> None:
         private_files = _home_files_private(home)
         result: dict[str, object] = {
             **INFO,
+            'mailbox': str(cfg['mailbox']),
+            'peer': str(cfg['peer']),
             'wal': mail_info['wal'],
             'integrity': mail_info['integrity'],
             'scopes': scopes,
@@ -482,13 +587,7 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(serve(db, cfg, local_inbox=inbox, host=listen_host))
         return
 
-    output: object
-    if args.action == 'init':
-        output = [token(db, 'muse', 'mcp', home=home), token(db, 'hermes', 'a2a', home=home)]
-        if args.enable_local_inbox:
-            load_local_inbox(cfg, home, strict=True)
-    else:
-        output = token(db, args.actor, args.scope, args.op == 'revoke', home=home)
+    output = token(db, args.actor, args.scope, args.op == 'revoke', home=home)
     print(json.dumps(output, indent=None if args.json else 2))
 
 

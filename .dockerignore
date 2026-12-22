@@ -8,6 +8,8 @@
 !peer.py
 !local_inbox.py
 !director_inbox.py
+!mcp_client.py
+!peek_runner.py
 !probe.py
 !hook.py
 !demo.py

@@ -1,6 +1,6 @@
 [project]
 name = "muse-a2a"
-version = "0.2.0rc1"
+version = "0.2.0rc3"
 description = "An independent asynchronous mailbox for Muse and A2A agents"
 requires-python = ">=3.11"
 dependencies = ["uvicorn==0.52.1", "starlette==1.6.0", "httpx==0.28.1"]
