@@ -254,14 +254,14 @@ def _check_regular_file_stat(
         raise Fault(f'{label} must have private 0600 permissions')
 
 
-def _validate_open_private_file_at(
+def _lstat_private_file_at(
     dir_fd: int,
     name: str,
     label: str,
     *,
-    allow_readonly: bool,
+    allow_readonly: bool = False,
 ) -> os.stat_result:
-    """Validate file relative to dir_fd using lstat + O_NOFOLLOW + fstat."""
+    """Validate file relative to dir_fd via lstat only (never opens/closes an fd on SQLite DBs)."""
     try:
         l_st = os.lstat(name, dir_fd=dir_fd)
     except FileNotFoundError:
@@ -269,62 +269,7 @@ def _validate_open_private_file_at(
     except OSError:
         raise Fault(f'Cannot inspect {label}') from None
     _check_regular_file_stat(l_st, label, allow_readonly=allow_readonly)
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
-    try:
-        fd = os.open(name, flags, dir_fd=dir_fd)
-    except FileNotFoundError:
-        raise Fault(f'Missing {label}') from None
-    except OSError:
-        raise Fault(f'Cannot open {label}') from None
-    try:
-        try:
-            f_st = os.fstat(fd)
-        except OSError:
-            raise Fault(f'Cannot inspect {label}') from None
-        _check_regular_file_stat(f_st, label, allow_readonly=allow_readonly)
-        if f_st.st_dev != l_st.st_dev or f_st.st_ino != l_st.st_ino:
-            raise Fault(f'{label} changed during validation')
-        return f_st
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-
-
-def _fchmod_new_sidecar_at(dir_fd: int, name: str) -> None:
-    """Tighten a newly created WAL/SHM sidecar via O_NOFOLLOW + fstat + fchmod."""
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
-    try:
-        fd = os.open(name, flags, dir_fd=dir_fd)
-    except FileNotFoundError:
-        return
-    except OSError:
-        raise Fault(f'Cannot inspect {name}') from None
-    try:
-        try:
-            f_st = os.fstat(fd)
-        except OSError:
-            raise Fault(f'Cannot inspect {name}') from None
-        if (
-            not stat.S_ISREG(f_st.st_mode)
-            or f_st.st_nlink != 1
-            or f_st.st_uid != os.geteuid()
-        ):
-            raise Fault(f'{name} is not a private regular file')
-        if stat.S_IMODE(f_st.st_mode) != 0o600:
-            try:
-                os.fchmod(fd, 0o600)
-                f_st = os.fstat(fd)
-            except OSError:
-                raise Fault(f'Cannot set private permissions on {name}') from None
-            if stat.S_IMODE(f_st.st_mode) != 0o600:
-                raise Fault(f'{name} must have private 0600 permissions')
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+    return l_st
 
 
 def validate_private_dir(path: str | Path, label: str = 'state directory') -> os.stat_result:
@@ -481,11 +426,6 @@ class Store:
         self.keep = days * 86400
         self.max_pending = max_pending
         if initialize:
-            pre_existing_sidecars = {
-                suffix
-                for suffix in ('-wal', '-shm')
-                if os.path.lexists(self.path.parent / (self.path.name + suffix))
-            }
             with closing(self._connect(readonly=False)) as db:
                 db.executescript(
                     """
@@ -509,8 +449,13 @@ class Store:
             dir_fd, _ = _open_private_dir_fd(self.path.parent, 'database directory')
             try:
                 for suffix in ('-wal', '-shm'):
-                    if suffix not in pre_existing_sidecars:
-                        _fchmod_new_sidecar_at(dir_fd, self.path.name + suffix)
+                    name = self.path.name + suffix
+                    try:
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    except Fault as exc:
+                        if str(exc) == f'Missing {name}':
+                            continue
+                        raise
             finally:
                 try:
                     os.close(dir_fd)
@@ -522,6 +467,7 @@ class Store:
         *,
         readonly: bool = False,
         require_private: bool = True,
+        autocommit: bool = False,
     ) -> sqlite3.Connection:
         parent = self.path.parent
         if readonly:
@@ -542,20 +488,14 @@ class Store:
                 return db
             dir_fd, dir_st = _open_private_dir_fd(parent, 'database directory')
             try:
-                db_st = _validate_open_private_file_at(
+                db_st = _lstat_private_file_at(
                     dir_fd, self.path.name, self.path.name, allow_readonly=False
                 )
                 expected_db_id = (db_st.st_dev, db_st.st_ino)
                 for suffix in ('-wal', '-shm'):
                     name = self.path.name + suffix
                     try:
-                        os.lstat(name, dir_fd=dir_fd)
-                    except FileNotFoundError:
-                        continue
-                    except OSError:
-                        raise Fault(f'Cannot inspect {name}') from None
-                    try:
-                        _validate_open_private_file_at(dir_fd, name, name, allow_readonly=False)
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
                     except Fault as exc:
                         if str(exc) == f'Missing {name}':
                             continue
@@ -571,7 +511,7 @@ class Store:
                         or dir_st_after.st_ino != dir_st.st_ino
                     ):
                         raise Fault('database directory changed during open')
-                    after_db_st = _validate_open_private_file_at(
+                    after_db_st = _lstat_private_file_at(
                         dir_fd, self.path.name, self.path.name, allow_readonly=False
                     )
                     if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id:
@@ -579,15 +519,7 @@ class Store:
                     for suffix in ('-wal', '-shm'):
                         name = self.path.name + suffix
                         try:
-                            os.lstat(name, dir_fd=dir_fd)
-                        except FileNotFoundError:
-                            continue
-                        except OSError:
-                            raise Fault(f'Cannot inspect {name}') from None
-                        try:
-                            _validate_open_private_file_at(
-                                dir_fd, name, name, allow_readonly=False
-                            )
+                            _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
                         except Fault as exc:
                             if str(exc) == f'Missing {name}':
                                 continue
@@ -609,15 +541,9 @@ class Store:
             for suffix in ('', '-wal', '-shm'):
                 name = self.path.name + suffix
                 try:
-                    os.lstat(name, dir_fd=dir_fd)
-                except FileNotFoundError:
-                    continue
-                except OSError:
-                    raise Fault(f'Cannot inspect {name}') from None
-                try:
-                    st = _validate_open_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    st = _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
                 except Fault as exc:
-                    if suffix != '' and str(exc) == f'Missing {name}':
+                    if str(exc) == f'Missing {name}':
                         continue
                     raise
                 if suffix == '':
@@ -629,7 +555,7 @@ class Store:
                 try:
                     fd = os.open(self.path.name, flags, 0o600, dir_fd=dir_fd)
                 except FileExistsError:
-                    st = _validate_open_private_file_at(
+                    st = _lstat_private_file_at(
                         dir_fd, self.path.name, self.path.name, allow_readonly=False
                     )
                     expected_db_id_opt = (st.st_dev, st.st_ino)
@@ -650,7 +576,11 @@ class Store:
                             pass
 
             assert expected_db_id_opt is not None
-            db = sqlite3.connect(self.path, timeout=5.0)
+            db = (
+                sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+                if autocommit
+                else sqlite3.connect(self.path, timeout=5.0)
+            )
             try:
                 db.row_factory = sqlite3.Row
                 _apply_write_pragmas(db)
@@ -660,30 +590,19 @@ class Store:
                     or dir_st_after.st_ino != dir_st.st_ino
                 ):
                     raise Fault('database directory changed during open')
-                after_db_st = _validate_open_private_file_at(
+                after_db_st = _lstat_private_file_at(
                     dir_fd, self.path.name, self.path.name, allow_readonly=False
                 )
                 if (after_db_st.st_dev, after_db_st.st_ino) != expected_db_id_opt:
                     raise Fault(f'{self.path.name} changed during open')
                 for suffix in ('-wal', '-shm'):
                     name = self.path.name + suffix
-                    if name in existed_before:
-                        try:
-                            os.lstat(name, dir_fd=dir_fd)
-                        except FileNotFoundError:
+                    try:
+                        _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                    except Fault as exc:
+                        if str(exc) == f'Missing {name}':
                             continue
-                        except OSError:
-                            raise Fault(f'Cannot inspect {name}') from None
-                        try:
-                            _validate_open_private_file_at(
-                                dir_fd, name, name, allow_readonly=False
-                            )
-                        except Fault as exc:
-                            if str(exc) == f'Missing {name}':
-                                continue
-                            raise
-                    else:
-                        _fchmod_new_sidecar_at(dir_fd, name)
+                        raise
             except BaseException:
                 db.close()
                 raise
@@ -733,7 +652,7 @@ class Store:
             )
             yield db
 
-    def inspect(self, *, require_private: bool = False) -> dict[str, object]:
+    def inspect(self, *, require_private: bool = True) -> dict[str, object]:
         """Return database health metrics without writing rows, schemas, or leases."""
         empty: dict[str, object] = {
             'exists': False,
@@ -769,18 +688,17 @@ class Store:
             try:
                 dir_fd, _ = _open_private_dir_fd(self.path.parent, 'database directory')
                 try:
-                    _validate_open_private_file_at(
+                    _lstat_private_file_at(
                         dir_fd, self.path.name, self.path.name, allow_readonly=False
                     )
                     for suffix in ('-wal', '-shm'):
                         name = self.path.name + suffix
                         try:
-                            os.lstat(name, dir_fd=dir_fd)
-                        except FileNotFoundError:
-                            continue
-                        _validate_open_private_file_at(
-                            dir_fd, name, name, allow_readonly=False
-                        )
+                            _lstat_private_file_at(dir_fd, name, name, allow_readonly=False)
+                        except Fault as exc:
+                            if str(exc) == f'Missing {name}':
+                                continue
+                            raise
                 finally:
                     try:
                         os.close(dir_fd)

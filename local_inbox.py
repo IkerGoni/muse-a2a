@@ -589,11 +589,9 @@ class LocalInbox:
         self.keep = cfg['retention_days'] * 86400
         self.clock = clock
         parent = self.db_path.parent
-        created_parent = False
         if not os.path.lexists(parent):
             parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.chmod(parent, 0o700)
-            created_parent = True
         check(
             not os.path.islink(parent) and not os.path.islink(self.db_path),
             'Local inbox storage permissions are not private',
@@ -603,7 +601,6 @@ class LocalInbox:
                 storage_is_private(self.db_path),
                 'Local inbox storage permissions are not private',
             )
-        existed = os.path.lexists(self.db_path)
         self.store = Store(
             self.db_path,
             ttl=600,
@@ -640,19 +637,8 @@ class LocalInbox:
                 db.execute('ALTER TABLE inbox_items ADD COLUMN stored_bytes INTEGER')
             if 'request_fingerprint' not in cols:
                 db.execute('ALTER TABLE inbox_items ADD COLUMN request_fingerprint TEXT')
-        if not existed or created_parent:
-            self._chmod_storage_files()
         if strict:
             self._require_private()
-
-    def _chmod_storage_files(self) -> None:
-        parent = self.db_path.parent
-        for suffix in ('', '-wal', '-shm'):
-            candidate = parent / (self.db_path.name + suffix)
-            if os.path.lexists(candidate):
-                st = os.lstat(candidate)
-                if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode) and st.st_nlink == 1:
-                    os.chmod(candidate, 0o600)
 
     def _require_private(self) -> None:
         check(storage_is_private(self.db_path), 'Local inbox storage permissions are not private')
@@ -911,18 +897,12 @@ class LocalInbox:
             pruned = self._prune_in_tx(db, now)
             remaining = int(db.execute('SELECT COUNT(*) FROM inbox_items').fetchone()[0])
         try:
-            with closing(
-                sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None)
-            ) as db:
-                db.execute('PRAGMA busy_timeout=5000')
-                db.execute('PRAGMA temp_store=MEMORY')
-                db.execute('PRAGMA secure_delete=ON')
+            with closing(self.store._connect(readonly=False, autocommit=True)) as db:
                 db.execute('VACUUM')
                 db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
                 used_bytes = _used_db_bytes(db)
         except sqlite3.OperationalError:
             raise Fault('Local inbox is busy; retry prune later') from None
-        self._chmod_storage_files()
         self._require_private()
         return {
             'pruned': pruned,

@@ -777,6 +777,126 @@ class AuditHardeningRegressionTests(unittest.TestCase):
                 probe._read_regular_file(target, 'secret.txt')
             self.assertIn('Cannot read secret.txt', str(sys_exc.exception))
 
+    def test_posix_fcntl_lock_preserved_across_same_process_readonly_open(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priv = Path(tmp) / 'home'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            db_path = priv / 'mail.db'
+            store = Store(db_path, initialize=True)
+            ro = Store(db_path, initialize=False)
+
+            child_code = (
+                'import sqlite3, sys; '
+                'conn = sqlite3.connect(sys.argv[1], timeout=0.0); '
+                'conn.execute("BEGIN IMMEDIATE")'
+            )
+            with store.tx() as _write_conn:
+                # Open and close a second read-only Store connection in the same process.
+                # If Store._connect called os.open/os.close on mail.db, POSIX would drop
+                # the active fcntl write lock held by _write_conn.
+                with ro.read_tx() as read_conn:
+                    read_conn.execute('SELECT COUNT(*) FROM jobs').fetchone()
+                proc = subprocess.run(
+                    [sys.executable, '-B', '-c', child_code, str(db_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, 'Child should not acquire write lock')
+                self.assertIn('database is locked', proc.stderr)
+
+    def test_doctor_skips_both_mail_and_local_inbox_when_home_privacy_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / 'state'
+            _init_home(home, enable_local_inbox=True)
+            inbox_dir = home / 'local-inbox'
+            for path in (
+                home / 'mail.db-wal',
+                home / 'mail.db-shm',
+                inbox_dir / 'inbox.db-wal',
+                inbox_dir / 'inbox.db-shm',
+            ):
+                path.unlink(missing_ok=True)
+
+            extra = home / 'loose.txt'
+            extra.write_text('x', encoding='utf-8')
+            os.chmod(extra, 0o644)
+            try:
+                doc = _run_script('bridge.py', home, ['doctor', '--json'])
+                self.assertEqual(doc.returncode, 1)
+                data = json.loads(doc.stdout)
+                self.assertFalse(data['private_files'])
+                self.assertEqual(data['integrity'], 'insecure_permissions')
+                self.assertNotIn('local_inbox', data)
+                self.assertFalse((home / 'mail.db-shm').exists())
+                self.assertFalse((inbox_dir / 'inbox.db-shm').exists())
+            finally:
+                extra.unlink()
+
+    def test_store_inspect_defaults_to_require_private_true(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priv = Path(tmp) / 'home'
+            priv.mkdir(mode=0o700)
+            os.chmod(priv, 0o700)
+            db_path = priv / 'mail.db'
+            Store(db_path, initialize=True)
+            for suffix in ('-wal', '-shm'):
+                (priv / ('mail.db' + suffix)).unlink(missing_ok=True)
+
+            os.chmod(db_path, 0o644)
+            try:
+                info = Store(db_path, initialize=False).inspect()
+                self.assertEqual(info['integrity'], 'insecure_permissions')
+                self.assertFalse((priv / 'mail.db-shm').exists())
+            finally:
+                os.chmod(db_path, 0o600)
+
+            for suffix in ('-wal', '-shm'):
+                sidecar = priv / ('mail.db' + suffix)
+                sidecar.write_bytes(b'')
+                os.chmod(sidecar, 0o644)
+                try:
+                    info = Store(db_path, initialize=False).inspect()
+                    self.assertEqual(info['integrity'], 'insecure_permissions')
+                finally:
+                    sidecar.unlink(missing_ok=True)
+
+    def test_local_inbox_fails_closed_without_chmod_on_insecure_db_and_sidecars(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / 'state'
+            _init_home(home, enable_local_inbox=True)
+            inbox_dir = home / 'local-inbox'
+            inbox_db = inbox_dir / 'inbox.db'
+            for suffix in ('-wal', '-shm'):
+                (inbox_dir / ('inbox.db' + suffix)).unlink(missing_ok=True)
+
+            # Pre-existing 0644 inbox.db: init and prune fail closed and leave mode unchanged
+            os.chmod(inbox_db, 0o644)
+            try:
+                for action in ('init', 'prune'):
+                    proc = _run_script('local_inbox.py', home, [action, '--json'])
+                    self.assertNotEqual(proc.returncode, 0, action)
+                    self.assertNotIn('Traceback', proc.stderr)
+                    self.assertEqual(stat.S_IMODE(os.lstat(inbox_db).st_mode), 0o644)
+            finally:
+                os.chmod(inbox_db, 0o600)
+
+            # Pre-existing 0644 -wal/-shm sidecars: init and prune fail closed without chmod
+            for suffix in ('-wal', '-shm'):
+                sidecar = inbox_dir / ('inbox.db' + suffix)
+                sidecar.write_bytes(b'')
+                os.chmod(sidecar, 0o644)
+                try:
+                    for action in ('init', 'prune'):
+                        proc = _run_script('local_inbox.py', home, [action, '--json'])
+                        self.assertNotEqual(proc.returncode, 0, f'{action} {suffix}')
+                        self.assertNotIn('Traceback', proc.stderr)
+                        self.assertEqual(stat.S_IMODE(os.lstat(sidecar).st_mode), 0o644)
+                finally:
+                    sidecar.unlink(missing_ok=True)
+
 
 if __name__ == '__main__':
     unittest.main()

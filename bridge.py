@@ -563,6 +563,7 @@ def main(argv: list[str] | None = None) -> None:
                 initialize=False,
                 max_pending=max_pending,
             ).inspect(require_private=True)
+            inbox_info = inspect_configured_local_inbox(cfg, home)
         else:
             mail_path = home / 'mail.db'
             if not os.path.lexists(mail_path):
@@ -589,7 +590,7 @@ def main(argv: list[str] | None = None) -> None:
                 'queue': {},
                 'unconfirmed': 0,
             }
-        inbox_info = inspect_configured_local_inbox(cfg, home)
+            inbox_info = None
         scopes = mail_info['scopes']
         assert isinstance(scopes, dict)
         result: dict[str, object] = {
