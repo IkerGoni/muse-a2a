@@ -465,7 +465,9 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
         mermaid_blocks = re.findall(r'```mermaid\n(.*?)```', readme, re.DOTALL)
         self.assertEqual(len(mermaid_blocks), 0)
 
-        how_it_works_svgs = (
+        sanitized_svgs = (
+            'docs/assets/hero-flow.svg',
+            'docs/assets/pilot-topology.svg',
             'docs/assets/how-it-works-concept.svg',
             'docs/assets/how-it-works-trust.svg',
             'docs/assets/how-it-works-lifecycle.svg',
@@ -478,7 +480,7 @@ class TestCIAndVersionAndDocs(unittest.TestCase):
             'animatemotion',
             'set',
         }
-        for svg_rel in how_it_works_svgs:
+        for svg_rel in sanitized_svgs:
             embed_match = re.search(
                 r'!\[([^\]]+)\]\(' + re.escape(svg_rel) + r'\)',
                 readme,
