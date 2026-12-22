@@ -31,7 +31,7 @@ Muse A2A places a small, loopback-first Python + SQLite WAL mailbox between them
 | 1. Submit | Agent A (e.g., Hermes) | Calls `send_message` with a unique `idempotencykey` | Target peer alias; zero manual copy-paste |
 | 2. Queue | Mailbox Bridge B | Persists task in `mail.db` (SQLite WAL) as `TASK_STATE_SUBMITTED` | Private `0700`/`0600` local disk; offline-safe |
 | 3. Review | Agent B (e.g., Muse) | Calls `inbox_list` → pauses for human approval on exact `task_id` → `inbox_claim` | Explicit human gate before acting on untrusted text |
-| 4. Reply | Agent B | Calls `inbox_reply` with active lease and stable reply key | Idempotent completion; no duplicate external effects |
+| 4. Reply | Agent B | Calls `inbox_reply` with active lease and stable reply key | Idempotent reply completion; external effects require separate deduplication and verification |
 | 5. Retrieve | Agent A | Polls `get_task` with the returned task ID → `TASK_STATE_COMPLETED` | Structured result delivered back to Agent A |
 
 ### What It Is and Is Not
@@ -212,9 +212,9 @@ Point an MCP Streamable HTTP (`2025-11-25`) client at `POST /mcp` using placehol
 
 | Integration | Mode | Current Status |
 |---|---|---|
-| **Native Hermes (macOS / Linux)** | Native MCP Streamable HTTP (`2025-11-25`, 6 scoped tools) | Tested in supervised `0.2.0rc2` pilot & local dual-bridge suite |
+| **Native Hermes (macOS / Linux)** | Native MCP Streamable HTTP (`2025-11-25`, 6 scoped tools) | Validated in supervised `0.2.0rc2` macOS pilot; protocol-level dual-bridge behavior covered by automated local suite |
 | **Muse (Isolated Linux VM)** | Official stdlib `mcp_client.py` + `surrogate_provider` + mandatory `env-proxy` | Tested in supervised `0.2.0rc2` pilot; `surrogate_provider` verified locally in `0.2.0rc3` |
-| **Local A2A Peers** | Dual isolated SQLite bridges over loopback (`bridge.py init --mailbox <M> --peer <P>`) | Verified in automated `unittest` & `bridge.py demo` |
+| **Local A2A Peers** | Dual isolated SQLite bridges over loopback (`bridge.py init --mailbox <M> --peer <P>`) | Verified in automated `unittest` (`tests/test_e2e_reference.py`) and supervised `0.2.0rc2` pilot (`bridge.py demo` runs a single-bridge local A2A + MCP + restart smoke demo) |
 | **Docker Offline Demo** | Hardened non-root `10001:10001` container (`compose.yaml`, loopback-bound) | Verified build & `test_core`/`test_http` checks |
 
 ### Six Scoped MCP Tools
@@ -237,7 +237,7 @@ Allow only these six tools in your MCP client (see [AGENTS.md](AGENTS.md) and [d
 | `127.0.0.1:8788` | `POST /mcp` | `mcp`-scoped Bearer token + `Origin` check |
 | `127.0.0.1:8788` | `GET /agents/<mailbox>/.well-known/agent-card.json` | Public endpoint metadata |
 | `127.0.0.1:8788` | `POST /agents/<mailbox>` | `a2a`-scoped Bearer token |
-| `127.0.0.1:18787` | `GET /peek/<mailbox>` | Public, no credentials (`empty` or 64-hex HMAC) |
+| `127.0.0.1:18787` | `GET /peek/<mailbox>` | Unauthenticated, private loopback only by default (`empty` or 64-hex HMAC) |
 
 ## Pilot Validation
 
