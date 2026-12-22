@@ -21,6 +21,9 @@ STATE_LABELS = {
     'dead': 'FAILED',
 }
 
+_READ_CHUNK_SIZE = 65536
+_DEFAULT_MAX_PRIVATE_FILE_BYTES = 1048576
+
 
 class Fault(ValueError):
     """Domain error whose message is safe to return to callers."""
@@ -146,6 +149,118 @@ def _apply_read_pragmas(db: sqlite3.Connection) -> None:
     db.execute('PRAGMA temp_store=MEMORY')
 
 
+def validate_private_dir(path: str | Path, label: str = 'state directory') -> os.stat_result:
+    """Verify path is a real 0700 directory owned by the current UID (not a symlink)."""
+    target = Path(path)
+    try:
+        st = os.lstat(target)
+    except FileNotFoundError:
+        raise Fault(f'Missing {label}') from None
+    except OSError:
+        raise Fault(f'Cannot inspect {label}') from None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise Fault(f'{label} must be a real non-symlink directory')
+    if st.st_uid != os.geteuid():
+        raise Fault(f'{label} must be owned by the current user')
+    if st.st_mode & 0o077:
+        raise Fault(f'{label} must have private 0700 permissions')
+    return st
+
+
+def validate_private_regular_file(
+    path: str | Path,
+    label: str = 'file',
+) -> os.stat_result:
+    """Verify path is a regular non-symlink, non-hardlinked 0600/0400 file owned by current UID."""
+    target = Path(path)
+    try:
+        st = os.lstat(target)
+    except FileNotFoundError:
+        raise Fault(f'Missing {label}') from None
+    except OSError:
+        raise Fault(f'Cannot inspect {label}') from None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise Fault(f'Invalid {label}: expected a regular non-symlink file')
+    if st.st_nlink != 1:
+        raise Fault(f'{label} must not be hardlinked')
+    if st.st_uid != os.geteuid():
+        raise Fault(f'{label} must be owned by the current user')
+    if st.st_mode & 0o177:
+        raise Fault(f'{label} must have private 0600 or 0400 permissions')
+    return st
+
+
+def read_private_regular_file(
+    path: str | Path,
+    label: str,
+    *,
+    max_bytes: int = _DEFAULT_MAX_PRIVATE_FILE_BYTES,
+    check_parent: bool = True,
+) -> bytes:
+    """Read a private regular file using lstat + O_NOFOLLOW + fstat."""
+    target = Path(path)
+    if check_parent:
+        validate_private_dir(target.parent, f'{label} directory')
+    st = validate_private_regular_file(target, label)
+    if st.st_size > max_bytes:
+        raise Fault(f'{label} exceeds maximum allowed size')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(target, flags)
+    except FileNotFoundError:
+        raise Fault(f'Missing {label}') from None
+    except OSError:
+        raise Fault(f'Cannot open {label}') from None
+    try:
+        f_st = os.fstat(fd)
+        if (
+            not stat.S_ISREG(f_st.st_mode)
+            or f_st.st_nlink != 1
+            or f_st.st_uid != os.geteuid()
+            or f_st.st_dev != st.st_dev
+            or f_st.st_ino != st.st_ino
+        ):
+            raise Fault(f'{label} changed during read')
+        if f_st.st_mode & 0o177:
+            raise Fault(f'{label} must have private 0600 or 0400 permissions')
+        chunks: list[bytes] = []
+        total = 0
+        with os.fdopen(fd, 'rb') as handle:
+            fd = -1
+            while True:
+                block = handle.read(_READ_CHUNK_SIZE)
+                if not block:
+                    break
+                total += len(block)
+                if total > max_bytes:
+                    raise Fault(f'{label} exceeds maximum allowed size')
+                chunks.append(block)
+        return b''.join(chunks)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def read_private_text_file(
+    path: str | Path,
+    label: str,
+    *,
+    max_bytes: int = _DEFAULT_MAX_PRIVATE_FILE_BYTES,
+    check_parent: bool = True,
+) -> str:
+    """Read a UTF-8 private regular file with strict permission and link validation."""
+    raw = read_private_regular_file(
+        path,
+        label,
+        max_bytes=max_bytes,
+        check_parent=check_parent,
+    )
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise Fault(f'Cannot decode {label}') from None
+
+
 class Store:
     def __init__(
         self,
@@ -189,6 +304,39 @@ class Store:
                       hash TEXT PRIMARY KEY, actor TEXT, scope TEXT);
                     """
                 )
+            for suffix in ('-wal', '-shm'):
+                sidecar = self.path.parent / (self.path.name + suffix)
+                if os.path.lexists(sidecar):
+                    st = os.lstat(sidecar)
+                    if (
+                        not stat.S_ISLNK(st.st_mode)
+                        and stat.S_ISREG(st.st_mode)
+                        and st.st_nlink == 1
+                        and st.st_uid == os.geteuid()
+                        and (st.st_mode & 0o177)
+                    ):
+                        os.chmod(sidecar, 0o600)
+
+    def _ensure_private_writable_storage(self) -> None:
+        parent = self.path.parent
+        validate_private_dir(parent, 'database directory')
+        for suffix in ('', '-wal', '-shm'):
+            candidate = parent / (self.path.name + suffix)
+            if os.path.lexists(candidate):
+                validate_private_regular_file(candidate, candidate.name)
+        if not os.path.lexists(self.path):
+            flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
+            try:
+                fd = os.open(self.path, flags, 0o600)
+            except FileExistsError:
+                validate_private_regular_file(self.path, self.path.name)
+            except OSError:
+                raise Fault(f'Cannot create {self.path.name}') from None
+            else:
+                try:
+                    os.fchmod(fd, 0o600)
+                finally:
+                    os.close(fd)
 
     def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
         if readonly:
@@ -197,6 +345,7 @@ class Store:
             db.row_factory = sqlite3.Row
             _apply_read_pragmas(db)
             return db
+        self._ensure_private_writable_storage()
         db = sqlite3.connect(self.path, timeout=5.0)
         db.row_factory = sqlite3.Row
         _apply_write_pragmas(db)

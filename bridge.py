@@ -22,7 +22,16 @@ from urllib.parse import urlsplit
 
 import uvicorn
 
-from core import Fault, Store, check, digest, loopback_url, resolve_loopback_host
+from core import (
+    Fault,
+    Store,
+    check,
+    digest,
+    loopback_url,
+    read_private_text_file,
+    resolve_loopback_host,
+    validate_private_dir,
+)
 from peer import LocalInboxProtocol, safe_url
 from server import INFO, apps
 
@@ -147,6 +156,10 @@ def token(
     _validate_identity(actor, 'actor')
     check(scope in ('mcp', 'a2a'), 'Invalid scope')
     base = HOME if home is None else home
+    check(
+        _home_files_private(base),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     path = base / f'{actor}.{scope}.token'
     if revoke:
         with db.tx() as conn:
@@ -244,8 +257,10 @@ def inspect_configured_local_inbox(
 
 def _load_validated_config(home: Path) -> dict[str, object]:
     config_path = home / 'config.json'
-    check(config_path.exists(), 'Run init first')
-    raw = json.loads(config_path.read_text(encoding='utf-8'))
+    check(os.path.lexists(home), 'Run init first')
+    validate_private_dir(home, 'state directory')
+    check(os.path.lexists(config_path), 'Run init first')
+    raw = json.loads(read_private_text_file(config_path, 'config.json', check_parent=False))
     check(isinstance(raw, dict), 'Invalid configuration')
     assert isinstance(raw, dict)
     check(
@@ -280,8 +295,10 @@ def _load_validated_config(home: Path) -> dict[str, object]:
         val = raw.get(key)
         check(type(val) is int and val > 0, f'Invalid {key}')
     peer_token_path = home / 'peer.token'
-    if peer_token_path.exists():
-        raw['peer_token'] = peer_token_path.read_text(encoding='utf-8').strip()
+    if os.path.lexists(peer_token_path):
+        raw['peer_token'] = read_private_text_file(
+            peer_token_path, 'peer.token', max_bytes=4096, check_parent=False
+        ).strip()
     return raw
 
 
@@ -359,6 +376,10 @@ async def serve(
     *,
     host: str = '127.0.0.1',
 ) -> None:
+    check(
+        _home_files_private(db.path.parent),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     port = cfg['port']
     peek_port = cfg['peek_port']
     assert isinstance(port, int) and isinstance(peek_port, int)
@@ -573,6 +594,10 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         return
 
+    check(
+        _home_files_private(home),
+        'State directory and runtime files must have private 0700/0600 permissions',
+    )
     db = Store(
         home / 'mail.db',
         lease_seconds,

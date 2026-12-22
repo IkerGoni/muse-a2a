@@ -18,7 +18,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
-from core import Fault, Store, check, has_control_chars, normalize_message
+from core import (
+    Fault,
+    Store,
+    check,
+    has_control_chars,
+    normalize_message,
+    read_private_text_file,
+    validate_private_dir,
+)
 
 STATE_MAP = {
     'pending': 'SUBMITTED',
@@ -990,8 +998,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     home = Path(args.home or os.getenv('MUSE_HOME', 'state'))
     config_path = home / 'config.json'
-    check(config_path.exists(), 'Run bridge.py init first')
-    cfg = json.loads(config_path.read_text(encoding='utf-8'))
+    check(os.path.lexists(home), 'Run bridge.py init first')
+    validate_private_dir(home, 'state directory')
+    check(os.path.lexists(config_path), 'Run bridge.py init first')
+    cfg = json.loads(read_private_text_file(config_path, 'config.json', check_parent=False))
     check(isinstance(cfg, dict), 'Invalid configuration')
     dcfg = load_local_inbox_config(cfg, home)
     check(dcfg is not None, 'Local inbox is not enabled')
